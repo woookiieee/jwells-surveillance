@@ -184,7 +184,7 @@ export async function saveDailyRecord(
 
   const status = await writeThrough(
     'daily_production',
-    () => supabase!.from('daily_production').insert(row),
+    () => supabase!.from('daily_production').upsert(row, { onConflict: 'well_id,date' }),
     row,
   );
   return { status, row };
@@ -199,7 +199,7 @@ export async function saveStockKbe(input: Omit<StockKbe, 'closing_stock'>, user:
     await backupLocal({ table: 'stock_kbe', op: 'INSERT', row });
     return row;
   }
-  await writeThrough('stock_kbe', () => supabase!.from('stock_kbe').insert(row), row);
+  await writeThrough('stock_kbe', () => supabase!.from('stock_kbe').upsert(row, { onConflict: 'date' }), row);
   return row;
 }
 
@@ -222,7 +222,7 @@ export async function saveStockMos(
     await backupLocal({ table: 'stock_mos', op: 'INSERT', row });
     return row;
   }
-  await writeThrough('stock_mos', () => supabase!.from('stock_mos').insert(row), row);
+  await writeThrough('stock_mos', () => supabase!.from('stock_mos').upsert(row, { onConflict: 'date' }), row);
   return row;
 }
 
@@ -241,12 +241,23 @@ export async function upsertWell(well: Well, user: AuditUser): Promise<Well> {
 
 // ---------- Offline flush ----------
 
+// Upsert targets keep the offline replay idempotent: re-sending a row that
+// already arrived overwrites it instead of duplicating (Demo Mode parity).
+const CONFLICT_TARGETS: Record<string, string> = {
+  daily_production: 'well_id,date',
+  stock_kbe: 'date',
+  stock_mos: 'date',
+};
+
 export async function flushOutbox(): Promise<number> {
   if (!isSupabaseConfigured || !supabase) return 0;
   const items = await getOutbox();
   let sent = 0;
   for (const item of items) {
-    const { error } = await supabase.from(item.table).insert(item.payload as Record<string, unknown>);
+    const target = CONFLICT_TARGETS[item.table];
+    const { error } = target
+      ? await supabase.from(item.table).upsert(item.payload as Record<string, unknown>, { onConflict: target })
+      : await supabase.from(item.table).upsert(item.payload as Record<string, unknown>);
     if (!error && item.id !== undefined) {
       await removeFromOutbox(item.id);
       sent += 1;

@@ -78,7 +78,7 @@ create table if not exists public.daily_production (
 
 create table if not exists public.stock_kbe (
   id uuid primary key default gen_random_uuid(),
-  date date primary key,
+  date date not null unique,
   opening_stock numeric not null default 0,
   oil_production numeric not null default 0,
   crude_transfer numeric not null default 0,
@@ -90,7 +90,7 @@ create table if not exists public.stock_kbe (
 
 create table if not exists public.stock_mos (
   id uuid primary key default gen_random_uuid(),
-  date date primary key,
+  date date not null unique,
   opening_stock numeric not null default 0,
   prod_receipt numeric not null default 0,
   lifting_crude numeric not null default 0,
@@ -106,8 +106,12 @@ create table if not exists public.stock_mos (
 -- Prevent manual closing stock input: it must always come from the app's
 -- mass balance (Opening + Production - Transfer / - Lifting - Losses).
 alter table public.stock_kbe
+  drop constraint if exists stock_kbe_closing_check;
+alter table public.stock_kbe
   add constraint stock_kbe_closing_check
   check (closing_stock = opening_stock + oil_production - crude_transfer);
+alter table public.stock_mos
+  drop constraint if exists stock_mos_closing_check;
 alter table public.stock_mos
   add constraint stock_mos_closing_check
   check (closing_stock = opening_stock + prod_receipt - lifting_crude - losses);`);
@@ -134,17 +138,31 @@ create policy daily_read on public.daily_production for select to authenticated 
 drop policy if exists daily_insert on public.daily_production;
 create policy daily_insert on public.daily_production for insert to authenticated
   with check (user_email = auth.jwt() ->> 'email');
+-- Update policies back the app's upsert path (re-saving a date overwrites,
+-- matching Demo Mode's replace-by-date behaviour).
+drop policy if exists daily_update on public.daily_production;
+create policy daily_update on public.daily_production for update to authenticated
+  using (user_email = auth.jwt() ->> 'email')
+  with check (user_email = auth.jwt() ->> 'email');
 
 drop policy if exists kbe_read on public.stock_kbe;
 create policy kbe_read on public.stock_kbe for select to authenticated using (true);
 drop policy if exists kbe_insert on public.stock_kbe;
 create policy kbe_insert on public.stock_kbe for insert to authenticated
   with check (user_email = auth.jwt() ->> 'email');
+drop policy if exists kbe_update on public.stock_kbe;
+create policy kbe_update on public.stock_kbe for update to authenticated
+  using (user_email = auth.jwt() ->> 'email')
+  with check (user_email = auth.jwt() ->> 'email');
 
 drop policy if exists mos_read on public.stock_mos;
 create policy mos_read on public.stock_mos for select to authenticated using (true);
 drop policy if exists mos_insert on public.stock_mos;
 create policy mos_insert on public.stock_mos for insert to authenticated
+  with check (user_email = auth.jwt() ->> 'email');
+drop policy if exists mos_update on public.stock_mos;
+create policy mos_update on public.stock_mos for update to authenticated
+  using (user_email = auth.jwt() ->> 'email')
   with check (user_email = auth.jwt() ->> 'email');`);
 
   parts.push(`-- ---------- 3. Login user (username + password, no email asked) ----------
