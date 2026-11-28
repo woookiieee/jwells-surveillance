@@ -33,21 +33,11 @@ Tanpa Supabase, aplikasi langsung berjalan dalam **Mode Demo** (data seed di Ind
 ## Setup Supabase
 
 1. Buat proyek di [supabase.com](https://supabase.com) (tier gratis cukup).
-2. Buka **SQL Editor** dan jalankan seluruh `supabase_schema.sql` (tabel, RLS, user `operator / jwells2026`, seed 60 hari termasuk laporan 25 Nov 2026).
-3. Salin `.env.example` → `.env`, isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` (anon public key, bukan service_role).
-4. **Wajib**: di Dashboard → Authentication → Providers → Email, **matikan public sign-ups** agar hanya user yang dibuat lewat SQL yang bisa masuk.
-5. Menambah user baru (SQL editor):
-   ```sql
-   -- buat hash baru di https://supabase.com/docs/guides/auth (password hashing bcrypt)
-   -- catatan: auth.users tidak punya unique index biasa di email (partial index),
-   -- jadi pakai WHERE NOT EXISTS, bukan ON CONFLICT (email) — 42P10.
-   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token)
-   select '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
-          'operator2@jwells.local', '$2a$10$<bcrypt-hash>', now(), now(), now(),
-          '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, '', ''
-   where not exists (select 1 from auth.users where email = 'operator2@jwells.local');
-   ```
-   lalu tambahkan baris `auth.identities` seperti contoh di `supabase_schema.sql` bagian 3.
+2. Buka **SQL Editor** dan jalankan seluruh `supabase_schema.sql` (tabel, RLS, seed 60 hari termasuk laporan 25 Nov 2026).
+3. Buat akun login lewat dashboard — kolom `email` di `auth.users` adalah *generated column*, jadi user **tidak bisa** dibuat via SQL (error 428C9): **Authentication → Users → Add user → Create new user** — email `operator@jwells.local`, password `jwells2026`, centang **Auto Confirm User**. (Di aplikasi cukup masukkan username `operator`.)
+4. **Wajib**: di Dashboard → Authentication → Providers → Email, **matikan public sign-ups** agar hanya user yang dibuat lewat dashboard yang bisa masuk.
+5. Menambah user baru: ulangi langkah 3 di dashboard (mis. `operator2@jwells.local`), password bebas.
+6. Salin `.env.example` → `.env`, isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` (anon public key, bukan service_role).
 
 ## Deploy ke Netlify
 

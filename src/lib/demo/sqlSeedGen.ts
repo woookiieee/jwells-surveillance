@@ -167,32 +167,17 @@ create policy mos_update on public.stock_mos for update to authenticated
 
   parts.push(`-- ---------- 3. Login user (username + password, no email asked) ----------
 -- The app maps the typed username to the synthetic email <username>@jwells.local.
--- Default account: operator / jwells2026  (change the password after first login).
+-- auth.users.email is a GENERATED column in current Supabase projects
+-- (inserting it via SQL fails with 428C9 "generated column"), so create the
+-- account through the dashboard, which calls GoTrue properly:
+--
+--   Authentication > Users > Add user > Create new user
+--     email:    operator@jwells.local
+--     password: jwells2026      (change after first login)
+--     check "Auto Confirm User"
+--
 -- Add more users the same way; then DISABLE public sign-ups in
--- Authentication > Providers > Email so only these accounts can sign in.
-
-insert into auth.users
-  (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
-   created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
-   confirmation_token, recovery_token)
-select '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated',
-   'authenticated', 'operator@jwells.local',
-   '$2a$10$J3lMWsMiWY60Udar3xyP4utxPxDDQuI.ExSUwTjjV.4wZraKBGcGK',
-   now(), now(), now(),
-   '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, '', ''
--- auth.users has no plain unique index on email (Supabase uses a partial
--- index), so ON CONFLICT (email) cannot be inferred (42P10). Guard by scan.
-where not exists (select 1 from auth.users where email = 'operator@jwells.local');
-
-insert into auth.identities
-  (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at, email)
-select
-  gen_random_uuid(), u.id, 'email',
-  json_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true),
-  'email', now(), now(), now(), u.email
-from auth.users u
-where u.email = 'operator@jwells.local'
-on conflict do nothing;`);
+-- Authentication > Providers > Email so only these accounts can sign in.`);
 
   // ---------- 4. Seed wells ----------
   const wellRows = wells.map(

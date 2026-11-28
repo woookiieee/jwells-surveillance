@@ -24,9 +24,13 @@ describe('supabase_schema.sql', () => {
     expect(sql).toMatch(/daily_insert .*with check \(user_email = auth\.jwt\(\) ->> 'email'\)/s);
   });
 
-  it('seeds the synthetic-email login user', () => {
+  it('documents dashboard-based login user creation (no direct auth.users insert)', () => {
     expect(sql).toContain('operator@jwells.local');
-    expect(sql).toContain('auth.identities');
+    expect(sql).toContain('jwells2026');
+    expect(sql).toContain('Add user');
+    // auth.users.email is a generated column in current Supabase projects —
+    // direct inserts always fail (428C9). Guard against regressions.
+    expect(sql).not.toMatch(/insert into auth\.users/);
   });
 
   it('generated seed matches the committed file (same generators)', () => {
