@@ -1,0 +1,100 @@
+// Domain types for JWells Surveillance. Field names mirror supabase_schema.sql.
+
+export type LiftType = 'esp' | 'srp';
+export type WellStatus = 'production' | 'injection' | 'suspended' | 'abandoned';
+export type OperationMode = 'normal' | 'rocking' | 'open_shut';
+export type Shift = 'pagi' | 'siang' | 'sore' | 'malam';
+export type Weather = 'cerah' | 'berawan' | 'hujan_ringan' | 'hujan_lebat';
+export type DepthClass = 'shallow' | 'intermediate' | 'deep' | 'ultra_deep';
+export type PressureClass = 'low' | 'medium' | 'high' | 'ultra_high';
+export type EquipmentKey =
+  | 'tubing'
+  | 'rig'
+  | 'wellhead'
+  | 'gauge'
+  | 'vsd'
+  | 'flowmeter'
+  | 'sonolog';
+
+export interface Well {
+  id: string;
+  location: string;
+  latitude: number;
+  longitude: number;
+  depth_m: number;
+  depth_class: DepthClass;
+  lift_type: LiftType;
+  pump_depth_m: number;
+  fluid_gradient_psi_per_m: number;
+  equipment: EquipmentKey[];
+  gauge_classes: Record<GaugeParam, PressureClass>;
+  created_at: string;
+}
+
+export type GaugeParam = 'thp' | 'cp' | 'pip' | 'pdp' | 'flowline';
+
+export interface DailyRecord {
+  id?: string;
+  well_id: string;
+  date: string; // YYYY-MM-DD (local)
+  hour: string; // HH:MM
+  shift: Shift;
+  ambient_temp_c: number;
+  weather: Weather;
+  bopd: number;
+  bwpd: number;
+  online_hours: number;
+  status: WellStatus;
+  thp_psi: number;
+  cp_psi: number;
+  pip_avg_psi: number | null;
+  pip_last_psi: number | null;
+  pdp_psi: number | null;
+  flowline_psi: number | null;
+  esp_hz: number | null;
+  spm: number | null;
+  stroke_length_m: number | null;
+  op_mode: OperationMode;
+  sfl_m: number | null;
+  wfl_m: number | null;
+  user_email?: string;
+  username?: string;
+  created_at?: string;
+}
+
+export interface StockKbe {
+  id?: string;
+  date: string;
+  opening_stock: number;
+  oil_production: number;
+  crude_transfer: number;
+  closing_stock: number; // always computed: opening + production - transfer
+  user_email?: string;
+  username?: string;
+  created_at?: string;
+}
+
+export interface StockMos {
+  id?: string;
+  date: string;
+  opening_stock: number;
+  prod_receipt: number;
+  lifting_crude: number;
+  lifting_quantity_total: number;
+  losses: number;
+  closing_stock: number; // computed: opening + receipt - lifting - losses
+  available_to_lift: number; // computed: opening + receipt - losses
+  user_email?: string;
+  username?: string;
+  created_at?: string;
+}
+
+export type AlertLevel = 'normal' | 'warning' | 'critical';
+
+export interface WellAlert {
+  code: string;
+  well_id: string;
+  level: AlertLevel;
+  date: string;
+  params: Record<string, string | number>;
+}

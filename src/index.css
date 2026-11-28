@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-surface-light text-slate-800 antialiased;
+  }
+  html.dark body {
+    @apply bg-surface-dark text-slate-200;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-slate-300;
+  }
+  html.dark ::-webkit-scrollbar-thumb {
+    @apply bg-slate-700;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-card border border-slate-200 bg-panel-light shadow-sm;
+  }
+  html.dark .panel {
+    @apply border-slate-800 bg-panel-dark;
+  }
+  .field-label {
+    @apply mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500;
+  }
+  html.dark .field-label {
+    @apply text-slate-400;
+  }
+  .input {
+    @apply w-full rounded border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-800 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30;
+  }
+  html.dark .input {
+    @apply border-slate-700 bg-slate-900 text-slate-100;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded px-4 py-2 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-slate-900 hover:bg-accent-strong;
+  }
+  .btn-ghost {
+    @apply btn border border-slate-300 bg-transparent text-slate-700 hover:bg-slate-100;
+  }
+  html.dark .btn-ghost {
+    @apply border-slate-700 text-slate-200 hover:bg-slate-800;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Focus visibility for keyboard operators (anti-slop: akses) */
+:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}

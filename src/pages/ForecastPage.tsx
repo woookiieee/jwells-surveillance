@@ -1,0 +1,256 @@
+// Forecast page: Arps decline vs multivariate regression, 7/30-day BOPD
+// projections, and the most influential parameters. Client-side only.
+
+import { useMemo } from 'react';
+import { motion } from 'motion/react';
+import { useReducedMotion } from 'motion/react';
+import { CHART_COLORS, TrendChart, type TrendPoint } from '../components/charts/TrendChart';
+import CountUp from '../components/reactbits/CountUp';
+import { useAppData } from '../lib/AppDataContext';
+import { useI18n, t } from '../lib/i18n';
+import { forecastArps } from '../lib/ml/arps';
+import { projectRegression } from '../lib/ml/train';
+import { dayIndex } from '../lib/ml/train';
+
+const PROJ_DAYS = 30;
+
+export function ForecastPage() {
+  const { snapshot, selectedWell, models, retraining } = useAppData();
+  const { d, fmtNum, fmtDate } = useI18n();
+  const reduce = useReducedMotion();
+
+  const rows = useMemo(
+    () =>
+      snapshot && selectedWell
+        ? snapshot.daily.filter((r) => r.well_id === selectedWell.id).sort((a, b) => a.date.localeCompare(b.date))
+        : [],
+    [snapshot, selectedWell],
+  );
+  const model = selectedWell ? models[selectedWell.id] : undefined;
+  const latest = rows[rows.length - 1] ?? null;
+
+  const arpsForecast = useMemo(
+    () => (model?.arps.ok ? forecastArps(model.arps.model, PROJ_DAYS, model.arpsStartT) : null),
+    [model],
+  );
+  const regForecast = useMemo(
+    () => (model?.regression.ok && latest ? projectRegression(model, latest, PROJ_DAYS) : null),
+    [model, latest],
+  );
+
+  // Combined chart: actuals then both projections from the last actual day.
+  const chartPoints = useMemo<TrendPoint[]>(() => {
+    if (!latest) return [];
+    const lastIdx = dayIndex(latest.date, rows[0].date);
+    const points: TrendPoint[] = rows.slice(-60).map((r) => ({
+      date: r.date,
+      values: { actual: r.bopd },
+    }));
+    for (let t = 1; t <= PROJ_DAYS; t++) {
+      const dt = new Date(`${latest.date}T00:00:00`);
+      dt.setDate(dt.getDate() + t);
+      const iso = dt.toISOString().slice(0, 10);
+      points.push({
+        date: iso,
+        values: {
+          arps: arpsForecast?.[t]?.q ?? null,
+          regression: regForecast?.[t]?.q ?? null,
+        },
+      });
+    }
+    void lastIdx;
+    return points;
+  }, [rows, latest, arpsForecast, regForecast]);
+
+  const influence = useMemo(() => {
+    if (!model?.regression.ok) return [];
+    const corr = model.correlations;
+    const beta = model.regression.model.beta;
+    return [
+      { key: 'featHours', label: d.forecast.featHours, corr: corr.hours, coeff: beta[1] },
+      { key: 'featHz', label: d.forecast.featHz, corr: corr.hz, coeff: beta[2] },
+      { key: 'featPip', label: d.forecast.featPip, corr: corr.pip, coeff: beta[3] },
+      { key: 'featWeather', label: d.forecast.featWeather, corr: corr.weather, coeff: beta[4] },
+    ].sort((a, b) => Math.abs(b.coeff) - Math.abs(a.coeff));
+  }, [model, d]);
+
+  if (!model || model.nPoints === 0) {
+    return (
+      <div className="panel p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+        {retraining ? d.states.retraining : d.dashboard.emptyData}
+      </div>
+    );
+  }
+
+  const arps = model.arps;
+  const reg = model.regression;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h1 className="text-lg font-extrabold">{d.forecast.title}</h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400">{d.forecast.subtitle}</p>
+      </div>
+
+      {/* Method comparison cards */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <motion.section
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="panel p-4"
+          aria-label={d.forecast.methodArps}
+        >
+          <h2 className="text-sm font-bold">{d.forecast.methodArps}</h2>
+          {arps.ok ? (
+            <dl className="mt-2 space-y-1 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.arpsKind}</dt>
+                <dd className="font-semibold">
+                  {arps.model.kind === 'exponential'
+                    ? d.forecast.arps_exponential
+                    : t(d.forecast.arps_hyperbolic, { b: arps.model.b })}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.qi}</dt>
+                <dd className="num font-semibold">{fmtNum(arps.model.qi, 2)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.di}</dt>
+                <dd className="num font-semibold">{fmtNum(arps.model.di * 100, 3)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.r2}</dt>
+                <dd className="num font-semibold">{fmtNum(arps.r2, 3)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.points}</dt>
+                <dd className="num font-semibold">{t(d.forecast.points, { n: arps.n })}</dd>
+              </div>
+              {arpsForecast && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="rounded border border-slate-200 p-2 dark:border-slate-800">
+                    <p className="text-[11px] uppercase text-slate-500 dark:text-slate-400">{d.forecast.proj7}</p>
+                    <p className="num text-lg font-extrabold text-accent">
+                      <CountUp to={arpsForecast[7]?.q ?? 0} decimals={2} duration={1} separator="," />
+                    </p>
+                  </div>
+                  <div className="rounded border border-slate-200 p-2 dark:border-slate-800">
+                    <p className="text-[11px] uppercase text-slate-500 dark:text-slate-400">{d.forecast.proj30}</p>
+                    <p className="num text-lg font-extrabold text-accent">
+                      <CountUp to={arpsForecast[30]?.q ?? 0} decimals={2} duration={1} separator="," />
+                    </p>
+                  </div>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+              {t(d.forecast.insufficientMsg, { well: selectedWell?.id ?? '', min: arps.reason === 'INSUFFICIENT_DATA' ? 14 : 20, n: arps.n })}
+            </p>
+          )}
+        </motion.section>
+
+        <motion.section
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, delay: 0.06 }}
+          className="panel p-4"
+          aria-label={d.forecast.methodRegression}
+        >
+          <h2 className="text-sm font-bold">{d.forecast.methodRegression}</h2>
+          {reg.ok ? (
+            <dl className="mt-2 space-y-1 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.r2}</dt>
+                <dd className="num font-semibold">{fmtNum(reg.r2, 3)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.points}</dt>
+                <dd className="num font-semibold">{t(d.forecast.points, { n: reg.n })}</dd>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{d.forecast.weightsNote}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{d.forecast.weatherCategorical}</p>
+              {regForecast && (
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="rounded border border-slate-200 p-2 dark:border-slate-800">
+                    <p className="text-[11px] uppercase text-slate-500 dark:text-slate-400">{d.forecast.proj7}</p>
+                    <p className="num text-lg font-extrabold text-sky-500">
+                      <CountUp to={regForecast[7]?.q ?? 0} decimals={2} duration={1} separator="," />
+                    </p>
+                  </div>
+                  <div className="rounded border border-slate-200 p-2 dark:border-slate-800">
+                    <p className="text-[11px] uppercase text-slate-500 dark:text-slate-400">{d.forecast.proj30}</p>
+                    <p className="num text-lg font-extrabold text-sky-500">
+                      <CountUp to={regForecast[30]?.q ?? 0} decimals={2} duration={1} separator="," />
+                    </p>
+                  </div>
+                </div>
+              )}
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+              {t(d.forecast.insufficientMsg, { well: selectedWell?.id ?? '', min: 20, n: reg.n })}
+            </p>
+          )}
+        </motion.section>
+      </div>
+
+      {/* Projection chart */}
+      <section className="panel p-4" aria-label={d.forecast.projChart}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold">{d.forecast.projChart}</h2>
+          <span className="rounded border border-dashed border-slate-400 px-2 py-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            {d.forecast.forecastLabel}
+          </span>
+        </div>
+        <TrendChart
+          points={chartPoints}
+          series={[
+            { key: 'actual', label: d.forecast.chartActual, color: CHART_COLORS.wc },
+            { key: 'arps', label: d.forecast.chartArps, color: CHART_COLORS.arps },
+            { key: 'regression', label: d.forecast.chartRegression, color: CHART_COLORS.regression },
+          ]}
+          height={260}
+        />
+        <p className="mt-1 text-[11px] text-slate-400">
+          {d.forecast.retrainNote}
+          {latest ? ` (${fmtDate(latest.date)})` : ''}
+        </p>
+      </section>
+
+      {/* Influence panel */}
+      {reg.ok && (
+        <section className="panel p-4" aria-label={d.forecast.influenceTitle}>
+          <h2 className="text-sm font-bold">{d.forecast.influenceTitle}</h2>
+          <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{d.forecast.influenceDesc}</p>
+          <ul className="space-y-2">
+            {influence.map((f) => {
+              const maxAbs = Math.max(...influence.map((x) => Math.abs(x.coeff)), 0.0001);
+              const width = (Math.abs(f.coeff) / maxAbs) * 100;
+              const positive = f.coeff >= 0;
+              return (
+                <li key={f.key}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">{f.label}</span>
+                    <span className="num text-xs text-slate-500 dark:text-slate-400">
+                      {t(d.forecast.corr, { r: fmtNum(f.corr, 2) })} · {t(d.forecast.coeff, { c: fmtNum(f.coeff, 3) })}
+                    </span>
+                  </div>
+                  <div className="mt-1 h-2 w-full rounded bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className={`h-2 rounded ${positive ? 'bg-emerald-500' : 'bg-red-500'}`}
+                      style={{ width: `${width}%` }}
+                      role="presentation"
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
