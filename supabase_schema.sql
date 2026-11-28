@@ -155,13 +155,14 @@ insert into auth.users
   (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
    created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
    confirmation_token, recovery_token)
-values
-  ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated',
+select '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated',
    'authenticated', 'operator@jwells.local',
    '$2a$10$J3lMWsMiWY60Udar3xyP4utxPxDDQuI.ExSUwTjjV.4wZraKBGcGK',
    now(), now(), now(),
-   '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, '', '')
-on conflict (email) do nothing;
+   '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, '', ''
+-- auth.users has no plain unique index on email (Supabase uses a partial
+-- index), so ON CONFLICT (email) cannot be inferred (42P10). Guard by scan.
+where not exists (select 1 from auth.users where email = 'operator@jwells.local');
 
 insert into auth.identities
   (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at, email)

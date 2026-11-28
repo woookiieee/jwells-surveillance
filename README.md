@@ -39,11 +39,13 @@ Tanpa Supabase, aplikasi langsung berjalan dalam **Mode Demo** (data seed di Ind
 5. Menambah user baru (SQL editor):
    ```sql
    -- buat hash baru di https://supabase.com/docs/guides/auth (password hashing bcrypt)
+   -- catatan: auth.users tidak punya unique index biasa di email (partial index),
+   -- jadi pakai WHERE NOT EXISTS, bukan ON CONFLICT (email) — 42P10.
    insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token)
-   values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
-           'operator2@jwells.local', '$2a$10$<bcrypt-hash>', now(), now(), now(),
-           '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, '', '')
-   on conflict (email) do nothing;
+   select '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
+          'operator2@jwells.local', '$2a$10$<bcrypt-hash>', now(), now(), now(),
+          '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, '', ''
+   where not exists (select 1 from auth.users where email = 'operator2@jwells.local');
    ```
    lalu tambahkan baris `auth.identities` seperti contoh di `supabase_schema.sql` bagian 3.
 
