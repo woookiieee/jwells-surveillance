@@ -25,7 +25,7 @@ export const id = {
     invalidCredentials: 'Username atau password salah',
     networkError: 'Tidak dapat terhubung ke server. Periksa koneksi internet dan coba lagi.',
     demoHint: 'Mode Demo (tanpa Supabase). Akun contoh:',
-    connectHint: 'Terhubung ke Supabase. Gunakan akun yang dibuat lewat supabase_schema.sql.',
+    connectHint: 'Terhubung ke Supabase. Gunakan akun operator yang terdaftar.',
     requiredFields: 'Username dan password wajib diisi',
   },
   theme: {

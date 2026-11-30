@@ -24,6 +24,16 @@ describe('supabase_schema.sql', () => {
     expect(sql).toMatch(/daily_insert .*with check \(user_email = auth\.jwt\(\) ->> 'email'\)/s);
   });
 
+  it('grants least-privilege table access to signed-in operators only', () => {
+    // Privileges are separate from RLS: newer projects do not auto-grant the
+    // API roles on tables created by SQL (42501), which blocks every read.
+    expect(sql).toMatch(/grant usage on schema public to authenticated/);
+    expect(sql).toMatch(
+      /grant select, insert, update on public\.wells, public\.daily_production, public\.stock_kbe, public\.stock_mos to authenticated/,
+    );
+    expect(sql).not.toMatch(/grant [^;]* to anon/);
+  });
+
   it('documents dashboard-based login user creation (no direct auth.users insert)', () => {
     expect(sql).toContain('operator@jwells.local');
     expect(sql).toContain('jwells2026');

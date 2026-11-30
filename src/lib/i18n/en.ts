@@ -27,7 +27,7 @@ export const en: Dictionary = {
     invalidCredentials: 'Wrong username or password',
     networkError: 'Cannot reach the server. Check your internet connection and try again.',
     demoHint: 'Demo Mode (no Supabase). Sample account:',
-    connectHint: 'Connected to Supabase. Use an account created via supabase_schema.sql.',
+    connectHint: 'Connected to Supabase. Use a registered operator account.',
     requiredFields: 'Username and password are required',
   },
   theme: {

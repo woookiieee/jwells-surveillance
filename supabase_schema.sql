@@ -1,6 +1,6 @@
 -- =============================================================
 -- JWells - Oil Well Production Surveillance & Forecasting System
--- supabase_schema.sql: tables, RLS policies, and seed data.
+-- supabase_schema.sql: tables, privileges, RLS policies, and seed data.
 --
 -- Run in the Supabase SQL editor (whole file at once). Seed rows include the
 -- field report of 2026-11-25 (WSI-01: 4.47 BOPD, 900.14 BWPD, 99.5% WC,
@@ -102,6 +102,14 @@ alter table public.wells enable row level security;
 alter table public.daily_production enable row level security;
 alter table public.stock_kbe enable row level security;
 alter table public.stock_mos enable row level security;
+
+-- ---------- 2b. Table privileges ----------
+-- Privileges are separate from RLS policies: newer projects do not auto-grant
+-- the API roles on tables created by this script (42501 permission denied).
+-- Grant only what the app uses, only to signed-in operators. The anon role
+-- gets nothing because every read and write happens after login.
+grant usage on schema public to authenticated;
+grant select, insert, update on public.wells, public.daily_production, public.stock_kbe, public.stock_mos to authenticated;
 
 -- Read: every signed-in operator sees the whole dataset (team surveillance).
 drop policy if exists wells_read on public.wells;

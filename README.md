@@ -33,7 +33,7 @@ Tanpa Supabase, aplikasi langsung berjalan dalam **Mode Demo** (data seed di Ind
 ## Setup Supabase
 
 1. Buat proyek di [supabase.com](https://supabase.com) (tier gratis cukup).
-2. Buka **SQL Editor** dan jalankan seluruh `supabase_schema.sql` (tabel, RLS, seed 60 hari termasuk laporan 25 Nov 2026).
+2. Buka **SQL Editor** dan jalankan seluruh `supabase_schema.sql` (tabel, izin akses, RLS, seed 60 hari termasuk laporan 25 Nov 2026). Script aman dijalankan ulang kapan pun.
 3. Buat akun login lewat dashboard — kolom `email` di `auth.users` adalah *generated column*, jadi user **tidak bisa** dibuat via SQL (error 428C9): **Authentication → Users → Add user → Create new user** — email `operator@jwells.local`, password `jwells2026`, centang **Auto Confirm User**. (Di aplikasi cukup masukkan username `operator`.)
 4. **Wajib**: di Dashboard → Authentication → Providers → Email, **matikan public sign-ups** agar hanya user yang dibuat lewat dashboard yang bisa masuk.
 5. Menambah user baru: ulangi langkah 3 di dashboard (mis. `operator2@jwells.local`), password bebas.
@@ -64,7 +64,7 @@ src/
     demo/seed.ts           # seed deterministik 60 hari + laporan 25 Nov 2026
   components/              # UI, schematics SVG, charts, React Bits (registry resmi)
   pages/                   # Dashboard, DataEntry, Analysis, Forecast, Backup
-supabase_schema.sql        # DDL + RLS + user + seed
+supabase_schema.sql        # DDL + izin akses + RLS + seed
 netlify.toml               # build & SPA redirect
 ```
 
