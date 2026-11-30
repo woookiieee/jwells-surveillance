@@ -26,6 +26,7 @@ export const en: Dictionary = {
     signingIn: 'Signing in…',
     invalidCredentials: 'Wrong username or password',
     networkError: 'Cannot reach the server. Check your internet connection and try again.',
+    emailNotConfirmed: 'This account has not been confirmed by an administrator yet. Ask your admin to activate it.',
     demoHint: 'Demo Mode (no Supabase). Sample account:',
     connectHint: 'Connected to Supabase. Use a registered operator account.',
     requiredFields: 'Username and password are required',

@@ -24,6 +24,7 @@ export const id = {
     signingIn: 'Memproses…',
     invalidCredentials: 'Username atau password salah',
     networkError: 'Tidak dapat terhubung ke server. Periksa koneksi internet dan coba lagi.',
+    emailNotConfirmed: 'Akun ini belum dikonfirmasi oleh admin. Hubungi admin untuk mengaktifkannya.',
     demoHint: 'Mode Demo (tanpa Supabase). Akun contoh:',
     connectHint: 'Terhubung ke Supabase. Gunakan akun operator yang terdaftar.',
     requiredFields: 'Username dan password wajib diisi',

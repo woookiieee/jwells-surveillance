@@ -18,7 +18,9 @@ export interface SessionUser extends AuditUser {
   mode: 'supabase' | 'demo';
 }
 
-type SignInResult = { ok: true } | { ok: false; reason: 'invalid' | 'required' | 'network' };
+type SignInResult =
+  | { ok: true }
+  | { ok: false; reason: 'invalid' | 'required' | 'network' | 'unconfirmed' };
 
 interface AuthContextValue {
   user: SessionUser | null;
@@ -98,6 +100,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) {
         const msg = error.message.toLowerCase();
         if (msg.includes('fetch') || msg.includes('network')) return { ok: false, reason: 'network' };
+        // Synthetic @jwells.local addresses cannot receive confirmation mail,
+        // so an unconfirmed account can only be fixed by an administrator.
+        if (error.code === 'email_not_confirmed') return { ok: false, reason: 'unconfirmed' };
         return { ok: false, reason: 'invalid' };
       }
       const email = syntheticEmail(username);
