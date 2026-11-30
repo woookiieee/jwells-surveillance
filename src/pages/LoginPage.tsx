@@ -26,7 +26,13 @@ export function LoginPage() {
     const res = await signIn(username, password);
     setBusy(false);
     if (!res.ok) {
-      setError(res.reason === 'required' ? d.login.requiredFields : d.login.invalidCredentials);
+      setError(
+        res.reason === 'required'
+          ? d.login.requiredFields
+          : res.reason === 'network'
+            ? d.login.networkError
+            : d.login.invalidCredentials,
+      );
     }
   };
 

@@ -23,6 +23,7 @@ export const id = {
     signIn: 'Masuk',
     signingIn: 'Memproses…',
     invalidCredentials: 'Username atau password salah',
+    networkError: 'Tidak dapat terhubung ke server. Periksa koneksi internet dan coba lagi.',
     demoHint: 'Mode Demo (tanpa Supabase). Akun contoh:',
     connectHint: 'Terhubung ke Supabase. Gunakan akun yang dibuat lewat supabase_schema.sql.',
     requiredFields: 'Username dan password wajib diisi',
