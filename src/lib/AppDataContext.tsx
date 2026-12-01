@@ -11,12 +11,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { DailyRecord, StockKbe, StockMos, Well, WellAlert } from './types';
+import type { DailyRecord, StockKbe, StockMos, StockTank, Well, WellAlert } from './types';
 import {
   buildBackupPayload,
   flushOutbox,
   loadAll,
   saveDailyRecord,
+  saveStockCpa,
   saveStockKbe,
   saveStockMos,
   upsertWell,
@@ -24,7 +25,7 @@ import {
   type DataSnapshot,
 } from './store';
 import { useAuth } from './auth';
-import { closingStockKbe, closingStockMos } from './calc/production';
+import { availableToLift, closingStockKbe, closingStockMos, roundStock } from './calc/production';
 import { trainAll, type WellModels } from './ml/train';
 import { evaluateAlerts } from './alerts/rules';
 import { downloadRowBackup, exportBackupJson } from './export/exporters';
@@ -54,6 +55,7 @@ interface AppContextValue {
     record: DailyRecord,
     kbe?: Omit<StockKbe, 'closing_stock' | 'username' | 'user_email' | 'created_at'> | null,
     mos?: Omit<StockMos, 'closing_stock' | 'available_to_lift' | 'username' | 'user_email' | 'created_at'> | null,
+    cpa?: Omit<StockTank, 'closing_stock' | 'available_to_lift' | 'username' | 'user_email' | 'created_at'> | null,
   ) => Promise<boolean>;
   saveWell: (well: Well) => Promise<boolean>;
   online: boolean;
@@ -186,7 +188,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   );
 
   const saveDaily = useCallback<AppContextValue['saveDaily']>(
-    async (record, kbe, mos) => {
+    async (record, kbe, mos, cpa) => {
       if (!user) {
         pushToast({ kind: 'warning', message: 'AUTH_REQUIRED' });
         return false;
@@ -196,6 +198,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         const { status, row } = await saveDailyRecord(record, audit);
         if (kbe) await saveStockKbe(kbe, audit);
         if (mos) await saveStockMos(mos, audit);
+        if (cpa) await saveStockCpa(cpa, audit);
         // Optimistic local update + immediate retrain (models refresh on new data).
         const updatedDaily = [
           ...(snapshot?.daily ?? []).filter((r) => !(r.well_id === record.well_id && r.date === record.date)),
@@ -203,24 +206,25 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         ];
         setSnapshot((prev) => {
           if (!prev) return prev;
+          const tankRow = (tank: Omit<StockTank, 'closing_stock' | 'available_to_lift'>) => ({
+            ...tank,
+            username: user.username,
+            user_email: user.email,
+            created_at: new Date().toISOString(),
+            closing_stock: roundStock(closingStockMos(tank)),
+            available_to_lift: roundStock(availableToLift(tank)),
+          });
           const kbeRow = kbe
-            ? { ...kbe, username: user.username, user_email: user.email, created_at: new Date().toISOString(), closing_stock: closingStockKbe(kbe) }
+            ? { ...kbe, username: user.username, user_email: user.email, created_at: new Date().toISOString(), closing_stock: roundStock(closingStockKbe(kbe)) }
             : null;
-          const mosRow = mos
-            ? {
-                ...mos,
-                username: user.username,
-                user_email: user.email,
-                created_at: new Date().toISOString(),
-                closing_stock: closingStockMos(mos),
-                available_to_lift: mos.opening_stock + mos.prod_receipt - mos.losses,
-              }
-            : null;
+          const mosRow = mos ? tankRow(mos) : null;
+          const cpaRow = cpa ? tankRow(cpa) : null;
           return {
             ...prev,
             daily: updatedDaily,
             kbe: kbeRow ? [...prev.kbe.filter((r) => r.date !== kbeRow.date), kbeRow] : prev.kbe,
             mos: mosRow ? [...prev.mos.filter((r) => r.date !== mosRow.date), mosRow] : prev.mos,
+            cpa: cpaRow ? [...prev.cpa.filter((r) => r.date !== cpaRow.date), cpaRow] : prev.cpa,
           };
         });
         scheduleRetrain(updatedDaily);

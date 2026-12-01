@@ -4,7 +4,17 @@
 
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState, type FormEvent } from 'react';
-import type { DailyRecord, GaugeParam, PressureClass, StockKbe, StockMos, Weather, Well } from '../lib/types';
+import type {
+  DailyRecord,
+  EquipmentKey,
+  FacilityKey,
+  GaugeParam,
+  LiftType,
+  PressureClass,
+  StockTank,
+  Weather,
+  Well,
+} from '../lib/types';
 import {
   availableToLift,
   closingStockKbe,
@@ -24,12 +34,14 @@ import {
   EQUIPMENT_KEYS,
   GAUGE_PARAMS,
   GAUGE_PRESETS,
+  LIFT_TYPES,
   OPERATION_MODES,
   SHIFTS,
   SLIDER_MAX,
   WEATHERS,
   WELL_STATUSES,
 } from '../lib/wells';
+import { FACILITIES } from '../lib/facilities';
 import { useI18n } from '../lib/i18n';
 import { useAppData } from '../lib/AppDataContext';
 import { GaugeIcon, gaugeClassColor } from '../components/ui/GaugeIcon';
@@ -39,6 +51,19 @@ import { Modal } from '../components/ui/Modal';
 import { parseReportText, SAMPLE_REPORT, type ParsedReport } from '../lib/parse/reportParser';
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
+
+// Pump-specific inputs follow the well's lift type, as on a fresh record.
+function liftDefaults(
+  lift: LiftType | undefined,
+): Pick<DailyRecord, 'pip_avg_psi' | 'pip_last_psi' | 'esp_hz' | 'spm' | 'stroke_length_m'> {
+  return {
+    pip_avg_psi: lift === 'esp' ? 0 : null,
+    pip_last_psi: lift === 'esp' ? 0 : null,
+    esp_hz: lift === 'esp' ? 50 : null,
+    spm: lift === 'srp' ? 7 : null,
+    stroke_length_m: lift === 'srp' ? 1.5 : null,
+  };
+}
 
 function emptyRecord(well: Well | null): DailyRecord {
   return {
@@ -54,30 +79,60 @@ function emptyRecord(well: Well | null): DailyRecord {
     status: 'production',
     thp_psi: 0,
     cp_psi: 0,
-    pip_avg_psi: well?.lift_type === 'esp' ? 0 : null,
-    pip_last_psi: well?.lift_type === 'esp' ? 0 : null,
     pdp_psi: null,
     flowline_psi: null,
-    esp_hz: well?.lift_type === 'esp' ? 50 : null,
-    spm: well?.lift_type === 'srp' ? 7 : null,
-    stroke_length_m: well?.lift_type === 'srp' ? 1.5 : null,
     op_mode: 'normal',
     sfl_m: null,
     wfl_m: null,
+    ...liftDefaults(well?.lift_type),
   };
 }
+
+type TankInput = Pick<
+  StockTank,
+  'opening_stock' | 'prod_receipt' | 'lifting_crude' | 'lifting_quantity_total' | 'losses'
+>;
+
+const emptyTank = (): TankInput => ({
+  opening_stock: 0,
+  prod_receipt: 0,
+  lifting_crude: 0,
+  lifting_quantity_total: 0,
+  losses: 0,
+});
+
+type Tanks = Record<FacilityKey, TankInput>;
+
+// Carry-over consistency: Opening(n+1) must equal Closing(n), so compare with
+// the latest stored row strictly before the form date.
+const lastBefore = <T extends { date: string }>(rows: T[] | undefined, date: string): T | null =>
+  rows?.filter((s) => s.date < date).sort((a, b) => a.date.localeCompare(b.date)).slice(-1)[0] ?? null;
+
+const carryGap = (prev: { closing_stock: number } | null, opening: number): number | null =>
+  prev ? Math.abs(opening - prev.closing_stock) : null;
+
+const sectionCls = 'panel p-4';
+const titleCls = 'mb-3 text-sm font-bold uppercase tracking-wide text-accent-strong dark:text-accent';
 
 export function DataEntryPage() {
   const { selectedWell, wells, saveDaily, saveWell, snapshot, pushToast } = useAppData();
   const { d, fmtNum } = useI18n();
   const [record, setRecord] = useState<DailyRecord>(() => emptyRecord(selectedWell));
   const [kbe, setKbe] = useState({ opening_stock: 0, oil_production: 0, crude_transfer: 0 });
-  const [mos, setMos] = useState({ opening_stock: 0, prod_receipt: 0, lifting_crude: 0, lifting_quantity_total: 0, losses: 0 });
+  const [tanks, setTanks] = useState<Tanks>(() => ({ mos: emptyTank(), cpa: emptyTank() }));
   const [pasteOpen, setPasteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const set = <K extends keyof DailyRecord>(key: K, value: DailyRecord[K]) =>
     setRecord((r) => ({ ...r, [key]: value }));
+
+  const setTank = (key: FacilityKey, patch: Partial<TankInput>) =>
+    setTanks((cur) => ({ ...cur, [key]: { ...cur[key], ...patch } }));
+
+  // Optional pressure readings (PDP, flowline) can be switched on and off per
+  // record: null means "not measured".
+  const setParam = (param: GaugeParam, value: number | null) =>
+    setRecord((r) => ({ ...r, [`${param}_psi`]: value }) as DailyRecord);
 
   const selectWell = (w: Well) => {
     setRecord((r) => ({
@@ -90,6 +145,25 @@ export function DataEntryPage() {
     }));
   };
 
+  // Well master data: every control below saves the well right away.
+  const toggleEquipment = (eq: EquipmentKey) => {
+    if (!selectedWell) return;
+    const equipment = selectedWell.equipment.includes(eq)
+      ? selectedWell.equipment.filter((e) => e !== eq)
+      : [...selectedWell.equipment, eq];
+    void saveWell({ ...selectedWell, equipment });
+  };
+
+  const selectLift = (lift: LiftType) => {
+    if (!selectedWell || selectedWell.lift_type === lift) return;
+    // The pump inputs follow the new lift type; put them back if the save fails.
+    const previous = selectedWell.lift_type;
+    setRecord((r) => ({ ...r, ...liftDefaults(lift) }));
+    void saveWell({ ...selectedWell, lift_type: lift }).then((ok) => {
+      if (!ok) setRecord((r) => ({ ...r, ...liftDefaults(previous) }));
+    });
+  };
+
   // Automatic calculations (never stored, always derived).
   const bfpd = grossFluid(record.bopd, record.bwpd);
   const wc = waterCut(record.bopd, record.bwpd);
@@ -97,20 +171,19 @@ export function DataEntryPage() {
   const submergence = selectedWell ? submergenceM(selectedWell.pump_depth_m, record.wfl_m) : null;
   const hydro = selectedWell ? hydrostaticPsi(selectedWell.pump_depth_m, record.wfl_m, selectedWell.fluid_gradient_psi_per_m) : null;
   const kbeClosing = closingStockKbe(kbe);
-  const mosClosing = closingStockMos(mos);
-  const mosAvailable = availableToLift(mos);
 
-  // Carry-over consistency: Opening(n) vs Closing(n-1) from stored data.
-  const prevKbe = useMemo(
-    () => snapshot?.kbe.filter((s) => s.date < record.date).sort((a, b) => a.date.localeCompare(b.date)).slice(-1)[0] ?? null,
-    [snapshot, record.date],
+  const carry = useMemo(
+    () => ({
+      kbe: carryGap(lastBefore(snapshot?.kbe, record.date), kbe.opening_stock),
+      mos: carryGap(lastBefore(snapshot?.mos, record.date), tanks.mos.opening_stock),
+      cpa: carryGap(lastBefore(snapshot?.cpa, record.date), tanks.cpa.opening_stock),
+    }),
+    [snapshot, record.date, kbe.opening_stock, tanks.mos.opening_stock, tanks.cpa.opening_stock],
   );
-  const prevMos = useMemo(
-    () => snapshot?.mos.filter((s) => s.date < record.date).sort((a, b) => a.date.localeCompare(b.date)).slice(-1)[0] ?? null,
-    [snapshot, record.date],
-  );
-  const kbeGap = prevKbe ? Math.abs(kbe.opening_stock - prevKbe.closing_stock) : null;
-  const mosGap = prevMos ? Math.abs(mos.opening_stock - prevMos.closing_stock) : null;
+
+  // CPA Mudi joined after the first schema run; until that is applied the card
+  // explains itself instead of failing on save.
+  const cpaReady = snapshot?.cpaReady ?? true;
 
   const dayName = useMemo(() => {
     const dt = new Date(`${record.date}T00:00:00`);
@@ -131,25 +204,37 @@ export function DataEntryPage() {
     }
     setSaving(true);
     const prodTotal = record.bopd + record.bwpd === 0 ? kbe.oil_production : record.bopd;
+    const mos = tanks.mos;
+    const cpa = tanks.cpa;
+    const cpaFilled = Boolean(cpa.opening_stock || cpa.prod_receipt || cpa.lifting_crude);
     const ok = await saveDaily(
       { ...record, well_id: selectedWell.id },
       kbe.opening_stock || kbe.oil_production || kbe.crude_transfer
         ? { date: record.date, ...kbe, oil_production: kbe.oil_production || prodTotal }
         : null,
       mos.opening_stock || mos.prod_receipt || mos.lifting_crude
-        ? { date: record.date, ...mos, prod_receipt: mos.prod_receipt || prodTotal }
+        ? {
+            date: record.date,
+            ...mos,
+            // The receipt defaults to the day's oil only while CPA Mudi is empty;
+            // once a report names CPA, the split must be typed in.
+            prod_receipt: mos.prod_receipt || (cpaFilled ? 0 : prodTotal),
+          }
         : null,
+      // CPA Mudi is saved only when the report carries it, and its receipt is
+      // never defaulted because the day's oil may already be booked on MOS.
+      cpaFilled ? { date: record.date, ...cpa } : null,
     );
     setSaving(false);
     if (ok) {
       setRecord(emptyRecord(selectedWell));
       setKbe({ opening_stock: kbeClosing, oil_production: 0, crude_transfer: 0 });
-      setMos({ opening_stock: mosClosing, prod_receipt: 0, lifting_crude: 0, lifting_quantity_total: 0, losses: 0 });
+      setTanks({
+        mos: { ...emptyTank(), opening_stock: closingStockMos(mos) },
+        cpa: { ...emptyTank(), opening_stock: closingStockMos(cpa) },
+      });
     }
   };
-
-  const sectionCls = 'panel p-4';
-  const titleCls = 'mb-3 text-sm font-bold uppercase tracking-wide text-accent-strong dark:text-accent';
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
@@ -224,18 +309,23 @@ export function DataEntryPage() {
           <div>
             <span className="field-label">{d.lift.label}</span>
             <div className="flex gap-2">
-              {(['esp', 'srp'] as const).map((l) => (
-                <div
+              {LIFT_TYPES.map((l) => (
+                <button
                   key={l}
+                  type="button"
+                  onClick={() => selectLift(l)}
                   aria-pressed={selectedWell?.lift_type === l}
-                  className={`flex flex-1 flex-col items-center rounded border p-2 text-center text-xs ${
-                    selectedWell?.lift_type === l ? 'border-accent bg-accent/10' : 'border-slate-200 opacity-60 dark:border-slate-700'
+                  disabled={!selectedWell}
+                  className={`flex flex-1 flex-col items-center rounded border p-2 text-center text-xs transition ${
+                    selectedWell?.lift_type === l
+                      ? 'border-accent bg-accent/10'
+                      : 'border-slate-200 opacity-70 hover:border-accent/60 hover:opacity-100 dark:border-slate-700'
                   }`}
                 >
                   <LiftSchematic lift={l} size={52} active={selectedWell?.lift_type === l} />
                   <span className="mt-1 font-semibold">{l === 'esp' ? d.lift.esp : d.lift.srp}</span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">{l === 'esp' ? d.lift.espTooltip : d.lift.srpTooltip}</span>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -245,17 +335,25 @@ export function DataEntryPage() {
               {EQUIPMENT_KEYS.map((eq) => {
                 const on = selectedWell?.equipment.includes(eq) ?? false;
                 return (
-                  <div
+                  <button
                     key={eq}
-                    className={`flex items-center gap-1.5 rounded border px-2 py-1.5 text-xs ${on ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-slate-200 opacity-50 dark:border-slate-700'}`}
+                    type="button"
+                    onClick={() => toggleEquipment(eq)}
+                    aria-pressed={on}
+                    disabled={!selectedWell}
                     title={d.equipment[`${eq}Tooltip` as keyof typeof d.equipment] as string}
+                    className={`flex min-h-[40px] items-center gap-1.5 rounded border px-2 py-1.5 text-left text-xs transition ${
+                      on
+                        ? 'border-emerald-500/60 bg-emerald-500/10'
+                        : 'border-slate-200 opacity-60 hover:border-emerald-500/50 hover:opacity-100 dark:border-slate-700'
+                    }`}
                   >
                     <span className="text-slate-500 dark:text-slate-300">
                       <EquipmentIcon equip={eq} size={20} />
                     </span>
                     <span className="truncate">{d.equipment[eq]}</span>
                     {on && <span aria-hidden="true" className="ml-auto text-emerald-500">✓</span>}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -333,7 +431,10 @@ export function DataEntryPage() {
             const label = d.pressure[param as keyof typeof d.pressure] as string;
             const tooltip = d.pressure[`${param}Tooltip` as keyof typeof d.pressure] as string;
             const cls = selectedWell?.gauge_classes[param] ?? 'low';
-            const hasValue = isPip ? record.pip_avg_psi !== null : value !== null;
+            // THP and CP are always measured; the optional readings start
+            // switched off and are switched on explicitly.
+            const optional = param !== 'thp' && param !== 'cp';
+            const active = value !== null;
             return (
               <div key={param} className="rounded border border-slate-200 p-3 dark:border-slate-800">
                 <div className="mb-2 flex items-center gap-2">
@@ -377,20 +478,26 @@ export function DataEntryPage() {
                         value={pipDelta !== null ? `${pipDelta >= 0 ? '+' : ''}${fmtNum(pipDelta, 1)} Psi` : d.common.na} />
                     </div>
                   </div>
-                ) : (
+                ) : active ? (
                   <GaugeInput
                     id={`f-${param}`}
                     presets={GAUGE_PRESETS[param]}
                     sliderMax={SLIDER_MAX[param]}
-                    value={typeof value === 'number' ? value : null}
-                    onChange={(v) =>
-                      setRecord((r) => ({ ...r, [`${param}_psi`]: v }) as DailyRecord)
-                    }
+                    value={value as number}
+                    onChange={(v) => setParam(param, v)}
                     fmtNum={fmtNum}
                     presetsLabel={d.pressure.presets}
-                    disabled={!hasValue && param !== 'thp' && param !== 'cp'}
-                    enableLabel={d.common.na}
+                    onClear={optional ? () => setParam(param, null) : undefined}
+                    clearLabel={d.pressure.notMeasured}
                   />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setParam(param, 0)}
+                    className="w-full rounded border border-dashed border-slate-300 px-2 py-2 text-xs text-slate-500 hover:border-accent/60 hover:text-accent dark:border-slate-600 dark:text-slate-400"
+                  >
+                    {d.pressure.notMeasured} · {d.pressure.enableInput}
+                  </button>
                 )}
               </div>
             );
@@ -435,8 +542,8 @@ export function DataEntryPage() {
         </div>
       </div>
 
-      {/* Stock & lifting */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Stock & lifting: SPU KBE, then one card per storage facility */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <div className={sectionCls}>
           <h2 className={titleCls}>
             {d.stock.kbeTitle} <HelpHint content={d.stock.stockTooltip} />
@@ -447,29 +554,20 @@ export function DataEntryPage() {
             <NumberField id="f-kbe-tr" label={d.stock.crudeTransfer} tooltip="" value={kbe.crude_transfer} onChange={(v) => setKbe((s) => ({ ...s, crude_transfer: v }))} step="0.01" unit={d.stock.unit} />
             <ReadOnly label={d.stock.closingStock} tooltip={d.computed.closingKbe} value={`${fmtNum(kbeClosing)} ${d.stock.unit}`} />
           </div>
-          {kbeGap !== null && (
-            <p className={`mt-2 text-xs ${kbeGap < 0.01 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-              {kbeGap < 0.01 ? d.stock.carryOk : d.stock.carryMismatch.replace('{diff}', fmtNum(kbeGap)).replace('{unit}', d.stock.unit)}
-            </p>
-          )}
+          <CarryNote gap={carry.kbe} />
         </div>
-        <div className={sectionCls}>
-          <h2 className={titleCls}>{d.stock.mosTitle}</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <NumberField id="f-mos-open" label={d.stock.mosOpening} tooltip="" value={mos.opening_stock} onChange={(v) => setMos((s) => ({ ...s, opening_stock: v }))} step="0.01" unit={d.stock.unit} />
-            <NumberField id="f-mos-rc" label={d.stock.mosReceipt} tooltip="" value={mos.prod_receipt} onChange={(v) => setMos((s) => ({ ...s, prod_receipt: v }))} step="0.01" unit={d.stock.unit} />
-            <NumberField id="f-mos-lift" label={d.stock.mosLifting} tooltip="" value={mos.lifting_crude} onChange={(v) => setMos((s) => ({ ...s, lifting_crude: v }))} step="0.01" unit={d.stock.unit} />
-            <NumberField id="f-mos-loss" label={d.stock.mosLosses} tooltip="" value={mos.losses} onChange={(v) => setMos((s) => ({ ...s, losses: v }))} step="0.01" unit={d.stock.unit} />
-            <NumberField id="f-mos-total" label={d.stock.mosLiftingTotal} tooltip="" value={mos.lifting_quantity_total} onChange={(v) => setMos((s) => ({ ...s, lifting_quantity_total: v }))} step="0.01" unit={d.stock.unit} />
-            <ReadOnly label={d.stock.mosAvailable} tooltip={d.computed.availableMos} value={`${fmtNum(mosAvailable)} ${d.stock.unit}`} />
-            <ReadOnly label={d.stock.mosClosing} tooltip={d.computed.closingMos} value={`${fmtNum(mosClosing)} ${d.stock.unit}`} />
-          </div>
-          {mosGap !== null && (
-            <p className={`mt-2 text-xs ${mosGap < 0.01 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-              {mosGap < 0.01 ? d.stock.carryOk : d.stock.carryMismatch.replace('{diff}', fmtNum(mosGap)).replace('{unit}', d.stock.unit)}
-            </p>
-          )}
-        </div>
+        {FACILITIES.map((f) => (
+          <StockTankCard
+            key={f.key}
+            idPrefix={`f-${f.key}`}
+            title={d.stock[f.titleKey]}
+            value={tanks[f.snapshotKey]}
+            onChange={(patch) => setTank(f.key, patch)}
+            gap={carry[f.key]}
+            disabled={f.key === 'cpa' && !cpaReady}
+            notReadyNote={f.key === 'cpa' && !cpaReady ? d.stock.cpaNotReady : undefined}
+          />
+        ))}
       </div>
 
       <div className="flex justify-end">
@@ -484,11 +582,71 @@ export function DataEntryPage() {
         onParsed={(parsed) => {
           // Switch well first (it resets the record), then overlay parsed values.
           onWellParsed(parsed.wellHint);
-          applyParsed(parsed, setRecord, setKbe, setMos);
+          applyParsed(parsed, setRecord, setKbe, setTanks);
           setPasteOpen(false);
         }}
       />
     </form>
+  );
+}
+
+// One storage / lifting facility (MOS Menggung, CPA Mudi). Closing stock and
+// available-to-lift are always derived from the mass balance, never typed.
+function StockTankCard({
+  idPrefix, title, value, onChange, gap, disabled, notReadyNote,
+}: {
+  idPrefix: string;
+  title: string;
+  value: TankInput;
+  onChange: (patch: Partial<TankInput>) => void;
+  gap: number | null;
+  disabled: boolean;
+  notReadyNote?: string;
+}) {
+  const { d, fmtNum } = useI18n();
+  const field = (key: keyof TankInput, label: string) => (
+    <NumberField
+      id={`${idPrefix}-${key}`}
+      label={label}
+      tooltip=""
+      value={value[key]}
+      onChange={(v) => onChange({ [key]: v })}
+      step="0.01"
+      unit={d.stock.unit}
+    />
+  );
+  return (
+    <div className={sectionCls}>
+      <h2 className={titleCls}>{title}</h2>
+      {notReadyNote && (
+        <p className="mb-3 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+          {notReadyNote}
+        </p>
+      )}
+      <fieldset disabled={disabled} className="m-0 min-w-0 border-0 p-0 disabled:opacity-60">
+        <div className="grid grid-cols-2 gap-3">
+          {field('opening_stock', d.stock.mosOpening)}
+          {field('prod_receipt', d.stock.mosReceipt)}
+          {field('lifting_crude', d.stock.mosLifting)}
+          {field('losses', d.stock.mosLosses)}
+          {field('lifting_quantity_total', d.stock.mosLiftingTotal)}
+          <ReadOnly label={d.stock.mosAvailable} tooltip={d.computed.availableMos} value={`${fmtNum(availableToLift(value))} ${d.stock.unit}`} />
+          <ReadOnly label={d.stock.mosClosing} tooltip={d.computed.closingMos} value={`${fmtNum(closingStockMos(value))} ${d.stock.unit}`} />
+        </div>
+      </fieldset>
+      <CarryNote gap={gap} />
+    </div>
+  );
+}
+
+function CarryNote({ gap }: { gap: number | null }) {
+  const { d, t, fmtNum } = useI18n();
+  if (gap === null) return null;
+  const ok = gap < 0.01;
+  return (
+    <p className={`mt-2 text-xs ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+      {ok ? d.stock.carryOk : t(d.stock.carryMismatch, { diff: fmtNum(gap), unit: d.stock.unit })}
+    </p>
   );
 }
 
@@ -537,23 +695,24 @@ function ReadOnly({ label, value, tooltip }: { label: string; value: string; too
 
 // Presets + slider + numeric input with live Bar/kPa conversion.
 function GaugeInput({
-  id, presets, sliderMax, value, onChange, fmtNum, presetsLabel, disabled,
+  id, presets, sliderMax, value, onChange, fmtNum, presetsLabel, onClear, clearLabel,
 }: {
   id: string;
   presets: number[];
   sliderMax: number;
-  value: number | null;
+  value: number;
   onChange: (v: number) => void;
   fmtNum: (v: number, d?: number) => string;
   presetsLabel: string;
-  disabled: boolean;
-  enableLabel?: string;
+  // Offered for optional readings so they can be switched off again.
+  onClear?: () => void;
+  clearLabel?: string;
 }) {
   const { d } = useI18n();
-  const psi = value ?? 0;
+  const psi = value;
   return (
-    <div className={disabled ? 'pointer-events-none opacity-50' : ''}>
-      <div className="flex flex-wrap gap-1">
+    <div>
+      <div className="flex flex-wrap items-center gap-1">
         {presets.map((p) => (
           <button
             key={p}
@@ -566,6 +725,15 @@ function GaugeInput({
             {p}
           </button>
         ))}
+        {onClear && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="ml-auto min-h-[32px] px-1 text-[11px] text-slate-500 underline-offset-2 hover:text-accent hover:underline dark:text-slate-400"
+          >
+            {clearLabel}
+          </button>
+        )}
       </div>
       <div className="mt-2 flex items-center gap-2">
         <input
@@ -582,7 +750,7 @@ function GaugeInput({
           id={id}
           type="number"
           className="input num !w-24"
-          value={value ?? ''}
+          value={value}
           onChange={(e) => onChange(e.target.value === '' ? 0 : Number(e.target.value))}
         />
       </div>
@@ -598,9 +766,9 @@ function applyParsed(
   parsed: ParsedReport,
   setRecord: (fn: (r: DailyRecord) => DailyRecord) => void,
   setKbe: (fn: (s: { opening_stock: number; oil_production: number; crude_transfer: number }) => { opening_stock: number; oil_production: number; crude_transfer: number }) => void,
-  setMos: (fn: (s: { opening_stock: number; prod_receipt: number; lifting_crude: number; lifting_quantity_total: number; losses: number }) => { opening_stock: number; prod_receipt: number; lifting_crude: number; lifting_quantity_total: number; losses: number }) => void,
+  setTanks: (fn: (t: Tanks) => Tanks) => void,
 ): void {
-  const { daily, kbe, mos, date } = parsed;
+  const { daily, kbe, mos, cpa, date } = parsed;
   setRecord((r) => ({ ...r, ...daily, ...(date ? { date } : {}) }));
   const hasKbe = kbe.opening_stock !== undefined || kbe.oil_production !== undefined || kbe.crude_transfer !== undefined;
   if (hasKbe) {
@@ -610,16 +778,19 @@ function applyParsed(
       crude_transfer: kbe.crude_transfer ?? s.crude_transfer,
     }));
   }
-  const hasMos = mos.opening_stock !== undefined || mos.prod_receipt !== undefined || mos.lifting_crude !== undefined || mos.losses !== undefined;
-  if (hasMos) {
-    setMos((s) => ({
-      opening_stock: mos.opening_stock ?? s.opening_stock,
-      prod_receipt: mos.prod_receipt ?? s.prod_receipt,
-      lifting_crude: mos.lifting_crude ?? s.lifting_crude,
-      lifting_quantity_total: mos.lifting_quantity_total ?? s.lifting_quantity_total,
-      losses: mos.losses ?? s.losses,
-    }));
-  }
+  const mergeTank = (current: TankInput, incoming: Partial<TankInput>): TankInput => ({
+    opening_stock: incoming.opening_stock ?? current.opening_stock,
+    prod_receipt: incoming.prod_receipt ?? current.prod_receipt,
+    lifting_crude: incoming.lifting_crude ?? current.lifting_crude,
+    lifting_quantity_total: incoming.lifting_quantity_total ?? current.lifting_quantity_total,
+    losses: incoming.losses ?? current.losses,
+  });
+  const hasTank = (tank: Partial<TankInput>): boolean =>
+    tank.opening_stock !== undefined || tank.prod_receipt !== undefined || tank.lifting_crude !== undefined || tank.losses !== undefined;
+  setTanks((current) => ({
+    mos: hasTank(mos) ? mergeTank(current.mos, mos) : current.mos,
+    cpa: hasTank(cpa) ? mergeTank(current.cpa, cpa) : current.cpa,
+  }));
 }
 
 function QuickPasteModal({

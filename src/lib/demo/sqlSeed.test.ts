@@ -29,7 +29,7 @@ describe('supabase_schema.sql', () => {
     // API roles on tables created by SQL (42501), which blocks every read.
     expect(sql).toMatch(/grant usage on schema public to authenticated/);
     expect(sql).toMatch(
-      /grant select, insert, update on public\.wells, public\.daily_production, public\.stock_kbe, public\.stock_mos to authenticated/,
+      /grant select, insert, update on public\.wells, public\.daily_production, public\.stock_kbe, public\.stock_mos, public\.stock_cpa to authenticated/,
     );
     expect(sql).not.toMatch(/grant [^;]* to anon/);
   });

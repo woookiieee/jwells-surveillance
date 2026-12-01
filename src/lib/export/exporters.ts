@@ -86,6 +86,21 @@ export function exportReportXlsx(snapshot: DataSnapshot, alerts: { well_id: stri
   );
   XLSX.utils.book_append_sheet(wb, mosSheet, 'MOS Menggung');
 
+  const cpaSheet = XLSX.utils.json_to_sheet(
+    snapshot.cpa.map((r) => ({
+      date: r.date,
+      opening_stock: r.opening_stock,
+      prod_receipt: r.prod_receipt,
+      lifting_crude: r.lifting_crude,
+      lifting_quantity_total: r.lifting_quantity_total,
+      losses: r.losses,
+      available_to_lift: r.available_to_lift,
+      closing_stock: r.closing_stock,
+      username: r.username ?? '',
+    })),
+  );
+  XLSX.utils.book_append_sheet(wb, cpaSheet, 'CPA Mudi');
+
   const alertSheet = XLSX.utils.json_to_sheet(
     alerts.map((a) => ({ well_id: a.well_id, date: a.date, rule: a.code, level: a.level })),
   );

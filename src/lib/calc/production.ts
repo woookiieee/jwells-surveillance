@@ -41,6 +41,12 @@ export const availableToLift = (
   s: Pick<StockMos, 'opening_stock' | 'prod_receipt' | 'losses'>,
 ): number => s.opening_stock + s.prod_receipt - s.losses;
 
+// Stored stock figures are rounded to 6 decimals so they equal the exact
+// numeric sums the database check constraints compare against. Binary floats
+// drift: 3864.81 + 29.54 - 0.76 evaluates to 3893.5899999999997, not 3893.59,
+// which made roughly a third of stock saves fail the constraint.
+export const roundStock = (v: number): number => Math.round(v * 1e6) / 1e6;
+
 // Consistency check across days: Opening(n+1) must equal Closing(n).
 export const stockCarryGap = (closingPrev: number, openingNext: number): number =>
   Math.abs(openingNext - closingPrev);

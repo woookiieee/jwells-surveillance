@@ -85,6 +85,23 @@ create table if not exists public.stock_mos (
   created_at timestamptz not null default now()
 );
 
+-- CPA Mudi: a second storage / lifting facility with the same mass balance,
+-- kept in its own table so its stock never mixes with MOS Menggung.
+create table if not exists public.stock_cpa (
+  id uuid primary key default gen_random_uuid(),
+  date date not null unique,
+  opening_stock numeric not null default 0,
+  prod_receipt numeric not null default 0,
+  lifting_crude numeric not null default 0,
+  lifting_quantity_total numeric not null default 0,
+  losses numeric not null default 0,
+  available_to_lift numeric not null default 0,
+  closing_stock numeric not null default 0,
+  username text,
+  user_email text default auth.jwt() ->> 'email',
+  created_at timestamptz not null default now()
+);
+
 -- Prevent manual closing stock input: it must always come from the app's
 -- mass balance (Opening + Production - Transfer / - Lifting - Losses).
 alter table public.stock_kbe
@@ -97,11 +114,17 @@ alter table public.stock_mos
 alter table public.stock_mos
   add constraint stock_mos_closing_check
   check (closing_stock = opening_stock + prod_receipt - lifting_crude - losses);
+alter table public.stock_cpa
+  drop constraint if exists stock_cpa_closing_check;
+alter table public.stock_cpa
+  add constraint stock_cpa_closing_check
+  check (closing_stock = opening_stock + prod_receipt - lifting_crude - losses);
 -- ---------- 2. Row Level Security ----------
 alter table public.wells enable row level security;
 alter table public.daily_production enable row level security;
 alter table public.stock_kbe enable row level security;
 alter table public.stock_mos enable row level security;
+alter table public.stock_cpa enable row level security;
 
 -- ---------- 2b. Table privileges ----------
 -- Privileges are separate from RLS policies: newer projects do not auto-grant
@@ -109,7 +132,7 @@ alter table public.stock_mos enable row level security;
 -- Grant only what the app uses, only to signed-in operators. The anon role
 -- gets nothing because every read and write happens after login.
 grant usage on schema public to authenticated;
-grant select, insert, update on public.wells, public.daily_production, public.stock_kbe, public.stock_mos to authenticated;
+grant select, insert, update on public.wells, public.daily_production, public.stock_kbe, public.stock_mos, public.stock_cpa to authenticated;
 
 -- Read: every signed-in operator sees the whole dataset (team surveillance).
 drop policy if exists wells_read on public.wells;
@@ -117,10 +140,13 @@ create policy wells_read on public.wells for select to authenticated using (true
 drop policy if exists wells_write on public.wells;
 create policy wells_write on public.wells for insert to authenticated
   with check (user_email = auth.jwt() ->> 'email');
+-- Update policies are team-wide: any signed-in operator may correct any row
+-- (seed wells carry no user_email, and a date re-save by another operator must
+-- overwrite the earlier entry). The audit stamp still records the editor.
 drop policy if exists wells_update on public.wells;
 create policy wells_update on public.wells for update to authenticated
-  using (user_email = auth.jwt() ->> 'email')
-  with check (user_email = auth.jwt() ->> 'email');
+  using (true)
+  with check (true);
 
 drop policy if exists daily_read on public.daily_production;
 create policy daily_read on public.daily_production for select to authenticated using (true);
@@ -131,8 +157,8 @@ create policy daily_insert on public.daily_production for insert to authenticate
 -- matching Demo Mode's replace-by-date behaviour).
 drop policy if exists daily_update on public.daily_production;
 create policy daily_update on public.daily_production for update to authenticated
-  using (user_email = auth.jwt() ->> 'email')
-  with check (user_email = auth.jwt() ->> 'email');
+  using (true)
+  with check (true);
 
 drop policy if exists kbe_read on public.stock_kbe;
 create policy kbe_read on public.stock_kbe for select to authenticated using (true);
@@ -141,8 +167,8 @@ create policy kbe_insert on public.stock_kbe for insert to authenticated
   with check (user_email = auth.jwt() ->> 'email');
 drop policy if exists kbe_update on public.stock_kbe;
 create policy kbe_update on public.stock_kbe for update to authenticated
-  using (user_email = auth.jwt() ->> 'email')
-  with check (user_email = auth.jwt() ->> 'email');
+  using (true)
+  with check (true);
 
 drop policy if exists mos_read on public.stock_mos;
 create policy mos_read on public.stock_mos for select to authenticated using (true);
@@ -151,8 +177,18 @@ create policy mos_insert on public.stock_mos for insert to authenticated
   with check (user_email = auth.jwt() ->> 'email');
 drop policy if exists mos_update on public.stock_mos;
 create policy mos_update on public.stock_mos for update to authenticated
-  using (user_email = auth.jwt() ->> 'email')
+  using (true)
+  with check (true);
+
+drop policy if exists cpa_read on public.stock_cpa;
+create policy cpa_read on public.stock_cpa for select to authenticated using (true);
+drop policy if exists cpa_insert on public.stock_cpa;
+create policy cpa_insert on public.stock_cpa for insert to authenticated
   with check (user_email = auth.jwt() ->> 'email');
+drop policy if exists cpa_update on public.stock_cpa;
+create policy cpa_update on public.stock_cpa for update to authenticated
+  using (true)
+  with check (true);
 -- ---------- 3. Login user (username + password, no email asked) ----------
 -- The app maps the typed username to the synthetic email <username>@jwells.local.
 -- auth.users.email is a GENERATED column in current Supabase projects

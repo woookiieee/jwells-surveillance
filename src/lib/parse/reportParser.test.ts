@@ -29,6 +29,10 @@ describe('Quick Paste report parser', () => {
     expect(res.mos.prod_receipt).toBeCloseTo(29.55, 5);
     expect(res.mos.lifting_crude).toBe(0);
     expect(res.mos.losses).toBeCloseTo(0.2, 5);
+    // CPA Mudi section (explicit cpa-prefixed labels)
+    expect(res.cpa.opening_stock).toBeCloseTo(810, 5);
+    expect(res.cpa.prod_receipt).toBe(0);
+    expect(res.cpa.losses).toBeCloseTo(0.05, 5);
   });
 
   it('never imports computed fields (BFPD / Water Cut lines are skipped)', () => {

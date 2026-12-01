@@ -2,7 +2,7 @@
 // and maps recognized lines onto form fields. Number parsing handles both
 // Indonesian (1.250,50) and English (1,250.50) conventions plus plain decimals.
 
-import type { DailyRecord, OperationMode, Shift, StockKbe, StockMos, Weather, WellStatus } from '../types';
+import type { DailyRecord, OperationMode, Shift, StockKbe, StockMos, StockTank, Weather, WellStatus } from '../types';
 
 export interface ParsedReport {
   wellHint: string | null;
@@ -10,6 +10,7 @@ export interface ParsedReport {
   daily: Partial<Omit<DailyRecord, 'id' | 'well_id'>>;
   kbe: Partial<Omit<StockKbe, 'id'>>;
   mos: Partial<Omit<StockMos, 'id'>>;
+  cpa: Partial<Omit<StockTank, 'id'>>;
   matched: string[];
   unmatched: string[];
 }
@@ -62,7 +63,12 @@ type FieldTarget =
   | 'mos_receipt'
   | 'mos_lifting'
   | 'mos_losses'
-  | 'mos_lifting_total';
+  | 'mos_lifting_total'
+  | 'cpa_opening'
+  | 'cpa_receipt'
+  | 'cpa_lifting'
+  | 'cpa_losses'
+  | 'cpa_lifting_total';
 
 interface Alias {
   target: FieldTarget;
@@ -98,6 +104,11 @@ const ALIASES: Alias[] = [
   { target: 'mos_lifting', patterns: ['lifting crude', 'lifting'] },
   { target: 'mos_losses', patterns: ['losses total', 'losses', 'susut'] },
   { target: 'mos_lifting_total', patterns: ['lifting quantity total', 'total lifting'] },
+  { target: 'cpa_opening', patterns: ['cpa opening stock', 'cpa opening', 'opening stock (cpa)', 'opening stock cpa'] },
+  { target: 'cpa_receipt', patterns: ['cpa prod receipt', 'cpa receipt'] },
+  { target: 'cpa_lifting', patterns: ['cpa lifting crude', 'cpa lifting'] },
+  { target: 'cpa_losses', patterns: ['cpa losses total', 'cpa losses', 'cpa susut'] },
+  { target: 'cpa_lifting_total', patterns: ['cpa lifting quantity total', 'cpa total lifting'] },
 ];
 
 // Longest patterns first so "intake pressure last" wins over "intake pressure".
@@ -180,6 +191,7 @@ export function parseReportText(text: string): ParsedReport {
     daily: {},
     kbe: {},
     mos: {},
+    cpa: {},
     matched: [],
     unmatched: [],
   };
@@ -301,6 +313,11 @@ export function parseReportText(text: string): ParsedReport {
       case 'mos_lifting': result.mos.lifting_crude = num; break;
       case 'mos_lifting_total': result.mos.lifting_quantity_total = num; break;
       case 'mos_losses': result.mos.losses = num; break;
+      case 'cpa_opening': result.cpa.opening_stock = num; break;
+      case 'cpa_receipt': result.cpa.prod_receipt = num; break;
+      case 'cpa_lifting': result.cpa.lifting_crude = num; break;
+      case 'cpa_lifting_total': result.cpa.lifting_quantity_total = num; break;
+      case 'cpa_losses': result.cpa.losses = num; break;
       default: break;
     }
 
@@ -337,4 +354,8 @@ Crude Transfer: 0
 Opening Stock: 2940.10
 Prod Receipt: 29.55
 Lifting Crude: 0
-Losses Total: 0.20`;
+Losses Total: 0.20
+CPA Opening Stock: 810.00
+CPA Prod Receipt: 0
+CPA Lifting Crude: 0
+CPA Losses Total: 0.05`;

@@ -114,6 +114,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
 
   const lastKbe = snapshot?.kbe[snapshot.kbe.length - 1] ?? null;
   const lastMos = snapshot?.mos[snapshot.mos.length - 1] ?? null;
+  const lastCpa = snapshot?.cpa[snapshot.cpa.length - 1] ?? null;
 
   if (!latest && !retraining) {
     return (
@@ -308,6 +309,14 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
               <StockCell label={d.stock.mosReceipt} value={lastMos.prod_receipt} />
               <StockCell label={d.stock.mosLifting} value={lastMos.lifting_crude} />
               <StockCell label={d.stock.mosClosing} value={lastMos.closing_stock} />
+            </>
+          )}
+          {lastCpa && (
+            <>
+              <StockCell label={d.stock.mosOpening} value={lastCpa.opening_stock} />
+              <StockCell label={d.stock.mosReceipt} value={lastCpa.prod_receipt} />
+              <StockCell label={d.stock.mosLifting} value={lastCpa.lifting_crude} />
+              <StockCell label={d.stock.mosClosing} value={lastCpa.closing_stock} />
             </>
           )}
           {!lastKbe && !lastMos && (

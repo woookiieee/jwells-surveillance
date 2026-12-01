@@ -74,7 +74,9 @@ export interface StockKbe {
   created_at?: string;
 }
 
-export interface StockMos {
+// Stock of a storage / lifting facility that receives crude from SPU KBE.
+// Every facility keeps the same mass balance, each one in its own table.
+export interface StockTank {
   id?: string;
   date: string;
   opening_stock: number;
@@ -88,6 +90,10 @@ export interface StockMos {
   username?: string;
   created_at?: string;
 }
+
+export type StockMos = StockTank; // SOT MOS Menggung
+
+export type FacilityKey = 'mos' | 'cpa';
 
 export type AlertLevel = 'normal' | 'warning' | 'critical';
 

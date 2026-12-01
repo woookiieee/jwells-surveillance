@@ -2,7 +2,7 @@
 // local backup can never be skipped by a new page or feature. Supabase mode
 // when configured; otherwise an offline Demo Mode backed by IndexedDB.
 
-import type { DailyRecord, StockKbe, StockMos, Well } from './types';
+import type { DailyRecord, FacilityKey, StockKbe, StockMos, StockTank, Well } from './types';
 import { isSupabaseConfigured, supabase } from './supabase/client';
 import {
   backupLocal,
@@ -13,15 +13,36 @@ import {
   removeFromOutbox,
 } from './backup/local-backup';
 import { generateSeedDaily, generateSeedStocks, generateSeedWells, REPORT_DATE } from './demo/seed';
-import { closingStockKbe, closingStockMos } from './calc/production';
+import { availableToLift, closingStockKbe, closingStockMos, roundStock } from './calc/production';
+import { facilityByKey } from './facilities';
 
 export interface DataSnapshot {
   wells: Well[];
   daily: DailyRecord[];
   kbe: StockKbe[];
   mos: StockMos[];
+  cpa: StockTank[];
+  // False when the CPA Mudi table is not usable yet (the schema SQL has not
+  // been re-run since the facility was added). Everything else keeps working.
+  cpaReady: boolean;
   source: 'supabase' | 'demo' | 'cache';
   fetchedAt: string;
+}
+
+type SnapshotCore = Omit<DataSnapshot, 'cpa' | 'cpaReady'>;
+
+// Snapshots cached or seeded before CPA Mudi existed carry no `cpa`; fill the
+// gap here so every consumer can treat it as an array.
+function withCpa(snap: SnapshotCore & Partial<Pick<DataSnapshot, 'cpa' | 'cpaReady'>>): DataSnapshot {
+  return { ...snap, cpa: snap.cpa ?? [], cpaReady: snap.cpaReady ?? true };
+}
+
+// PostgREST answers 42P01 when a table is not in the schema cache and 42501
+// when it exists but the API roles were never granted access. For a table the
+// schema SQL creates together with its grant, both mean "re-run the schema";
+// any other error is a real failure.
+function isSchemaNotApplied(error: { code?: string; message: string }): boolean {
+  return error.code === '42P01' || error.code === '42501';
 }
 
 export interface AuditUser {
@@ -77,7 +98,7 @@ async function demoStore(key: string, value?: unknown): Promise<unknown | undefi
 async function demoSnapshot(): Promise<DataSnapshot> {
   let wells = (await demoStore('wells')) as Well[] | undefined;
   let daily = (await demoStore('daily')) as DailyRecord[] | undefined;
-  let stocks = (await demoStore('stocks')) as { kbe: StockKbe[]; mos: StockMos[] } | undefined;
+  let stocks = (await demoStore('stocks')) as { kbe: StockKbe[]; mos: StockMos[]; cpa?: StockTank[] } | undefined;
   if (!wells || !daily || !stocks) {
     wells = generateSeedWells();
     daily = generateSeedDaily(wells);
@@ -86,14 +107,16 @@ async function demoSnapshot(): Promise<DataSnapshot> {
     await demoStore('daily', daily);
     await demoStore('stocks', stocks);
   }
-  return {
+  // CPA Mudi is a new facility: it has no seed history and starts empty.
+  return withCpa({
     wells: wells as Well[],
     daily: daily as DailyRecord[],
     kbe: stocks.kbe,
     mos: stocks.mos,
+    cpa: stocks.cpa,
     source: 'demo',
     fetchedAt: new Date().toISOString(),
-  };
+  });
 }
 
 // ---------- Load ----------
@@ -111,11 +134,20 @@ export async function loadAll(): Promise<DataSnapshot> {
     const err = wellsRes.error || dailyRes.error || kbeRes.error || mosRes.error;
     if (err) throw err;
 
+    // CPA Mudi was added after the first schema run. On a project that has not
+    // re-run the schema yet its table is unusable; report the facility as not
+    // ready instead of failing the whole load.
+    const cpaRes = await supabase.from('stock_cpa').select('*').order('date');
+    const cpaReady = !cpaRes.error;
+    if (cpaRes.error && !isSchemaNotApplied(cpaRes.error)) throw cpaRes.error;
+
     const snapshot: DataSnapshot = {
       wells: (wellsRes.data as Well[]) ?? [],
       daily: (dailyRes.data as DailyRecord[]) ?? [],
       kbe: (kbeRes.data as StockKbe[]) ?? [],
       mos: (mosRes.data as StockMos[]) ?? [],
+      cpa: cpaReady ? ((cpaRes.data as StockTank[]) ?? []) : [],
+      cpaReady,
       source: 'supabase',
       fetchedAt: new Date().toISOString(),
     };
@@ -123,7 +155,7 @@ export async function loadAll(): Promise<DataSnapshot> {
     return snapshot;
   } catch {
     const cached = await readCache<DataSnapshot>(CACHE_KEY);
-    if (cached) return { ...cached, source: 'cache' };
+    if (cached) return withCpa({ ...cached, source: 'cache' });
     throw new Error('FETCH_FAILED');
   }
 }
@@ -139,7 +171,7 @@ function stamp<T>(row: T, user: AuditUser): T & { username: string; user_email: 
   };
 }
 
-type WriteResult = { error: { message: string } | null };
+type WriteResult = { error: { code?: string; message: string } | null };
 
 async function writeThrough(
   table: string,
@@ -191,11 +223,11 @@ export async function saveDailyRecord(
 }
 
 export async function saveStockKbe(input: Omit<StockKbe, 'closing_stock'>, user: AuditUser): Promise<StockKbe> {
-  const row = stamp({ ...input, closing_stock: closingStockKbe(input) }, user);
+  const row = stamp({ ...input, closing_stock: roundStock(closingStockKbe(input)) }, user);
   if (!isSupabaseConfigured) {
     const snapshot = await demoSnapshot();
     const kbe = [...(snapshot.kbe as StockKbe[]).filter((r) => r.date !== row.date), row];
-    await demoStore('stocks', { kbe, mos: snapshot.mos });
+    await demoStore('stocks', { kbe, mos: snapshot.mos, cpa: snapshot.cpa });
     await backupLocal({ table: 'stock_kbe', op: 'INSERT', row });
     return row;
   }
@@ -203,28 +235,43 @@ export async function saveStockKbe(input: Omit<StockKbe, 'closing_stock'>, user:
   return row;
 }
 
-export async function saveStockMos(
-  input: Omit<StockMos, 'closing_stock' | 'available_to_lift'>,
+// One save path for every storage facility (MOS Menggung, CPA Mudi): same mass
+// balance, own table, replace-by-date like Demo Mode.
+export async function saveStockTank(
+  facility: FacilityKey,
+  input: Omit<StockTank, 'closing_stock' | 'available_to_lift'>,
   user: AuditUser,
-): Promise<StockMos> {
+): Promise<StockTank> {
   const row = stamp(
     {
       ...input,
-      closing_stock: closingStockMos(input),
-      available_to_lift: input.opening_stock + input.prod_receipt - input.losses,
+      closing_stock: roundStock(closingStockMos(input)),
+      available_to_lift: roundStock(availableToLift(input)),
     },
     user,
   );
+  const { table, snapshotKey } = facilityByKey(facility);
   if (!isSupabaseConfigured) {
     const snapshot = await demoSnapshot();
-    const mos = [...(snapshot.mos as StockMos[]).filter((r) => r.date !== row.date), row];
-    await demoStore('stocks', { kbe: snapshot.kbe, mos });
-    await backupLocal({ table: 'stock_mos', op: 'INSERT', row });
+    const stocks = { kbe: snapshot.kbe, mos: snapshot.mos, cpa: snapshot.cpa };
+    stocks[snapshotKey] = [...stocks[snapshotKey].filter((r) => r.date !== row.date), row];
+    await demoStore('stocks', stocks);
+    await backupLocal({ table, op: 'INSERT', row });
     return row;
   }
-  await writeThrough('stock_mos', () => supabase!.from('stock_mos').upsert(row, { onConflict: 'date' }), row);
+  await writeThrough(table, () => supabase!.from(table).upsert(row, { onConflict: 'date' }), row);
   return row;
 }
+
+export const saveStockMos = (
+  input: Omit<StockMos, 'closing_stock' | 'available_to_lift'>,
+  user: AuditUser,
+): Promise<StockMos> => saveStockTank('mos', input, user);
+
+export const saveStockCpa = (
+  input: Omit<StockTank, 'closing_stock' | 'available_to_lift'>,
+  user: AuditUser,
+): Promise<StockTank> => saveStockTank('cpa', input, user);
 
 export async function upsertWell(well: Well, user: AuditUser): Promise<Well> {
   const row = stamp(well, user);
@@ -247,6 +294,7 @@ const CONFLICT_TARGETS: Record<string, string> = {
   daily_production: 'well_id,date',
   stock_kbe: 'date',
   stock_mos: 'date',
+  stock_cpa: 'date',
 };
 
 export async function flushOutbox(): Promise<number> {
@@ -280,6 +328,7 @@ export async function buildBackupPayload(): Promise<Record<string, unknown>> {
       daily_production: snapshot.daily,
       stock_kbe: snapshot.kbe,
       stock_mos: snapshot.mos,
+      stock_cpa: snapshot.cpa,
     },
     source: snapshot.source,
   };

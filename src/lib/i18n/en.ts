@@ -107,6 +107,8 @@ export const en: Dictionary = {
     pdpTooltip: 'Pressure at the discharge side of the pump.',
     flowlineTooltip: 'Pressure on the production line toward the facility.',
     pipDelta: 'PIP Delta (Last - Avg)',
+    notMeasured: 'Not measured',
+    enableInput: 'click to enter',
   },
   equipment: {
     label: 'Equipment & Instruments',
@@ -223,6 +225,9 @@ export const en: Dictionary = {
     mosAvailable: 'Available Crude to Lift (automatic)',
     mosLiftingTotal: 'Lifting Quantity Total',
     mosLosses: 'Losses Total',
+    cpaName: 'CPA Mudi',
+    cpaTitle: 'Stock & Lifting Data: CPA Mudi',
+    cpaNotReady: 'The CPA Mudi table is not in the database yet. Re-run the latest supabase_schema.sql to enable it.',
     unit: 'bbl',
     carryMismatch: "Today's opening differs by {diff} {unit} from the previous closing.",
     carryOk: "Today's opening matches the previous closing.",

@@ -105,6 +105,8 @@ export const id = {
     pdpTooltip: 'Tekanan pada sisi keluaran (discharge) pompa.',
     flowlineTooltip: 'Tekanan jalur produksi menuju facility.',
     pipDelta: 'Delta PIP (Last - Avg)',
+    notMeasured: 'Tidak diukur',
+    enableInput: 'klik untuk mengisi',
   },
   equipment: {
     label: 'Peralatan & Instrumen',
@@ -221,6 +223,9 @@ export const id = {
     mosAvailable: 'Available Crude to Lift (otomatis)',
     mosLiftingTotal: 'Lifting Quantity Total',
     mosLosses: 'Losses Total',
+    cpaName: 'CPA Mudi',
+    cpaTitle: 'Data Stock & Lifting: CPA Mudi',
+    cpaNotReady: 'Tabel CPA Mudi belum ada di database. Jalankan ulang supabase_schema.sql (versi terbaru) untuk mengaktifkannya.',
     unit: 'bbl',
     carryMismatch: 'Stok awal hari ini beda {diff} {unit} dari stok akhir sebelumnya.',
     carryOk: 'Opening hari ini sama dengan Closing sebelumnya.',
