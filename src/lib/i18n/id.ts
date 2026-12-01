@@ -324,7 +324,7 @@ export const id = {
   },
   forecast: {
     title: 'Machine Learning Forecasting',
-    subtitle: 'Model dilatih di browser dari database; tanpa API AI, tanpa token',
+    subtitle: 'Dikurasi Berdasarkan Database Produksi',
     methodArps: 'Arps Decline',
     methodRegression: 'Multivariate Regression',
     compareTitle: 'Perbandingan Metode Prediksi',
