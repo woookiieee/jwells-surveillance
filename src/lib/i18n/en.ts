@@ -326,7 +326,7 @@ export const en: Dictionary = {
   },
   forecast: {
     title: 'Machine Learning Forecasting',
-    subtitle: 'Models trained in the browser from the database; no AI API, no tokens',
+    subtitle: 'Curated Based on Production Database',
     methodArps: 'Arps Decline',
     methodRegression: 'Multivariate Regression',
     compareTitle: 'Forecast Method Comparison',
