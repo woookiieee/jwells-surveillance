@@ -3,7 +3,7 @@
 // calculations, and Quick Paste import from a pasted daily report text.
 
 import { AnimatePresence, motion } from 'motion/react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type {
   DailyRecord,
   EquipmentKey,
@@ -115,13 +115,26 @@ const sectionCls = 'panel p-4';
 const titleCls = 'mb-3 text-sm font-bold uppercase tracking-wide text-accent-strong dark:text-accent';
 
 export function DataEntryPage() {
-  const { selectedWell, wells, saveDaily, saveWell, snapshot, pushToast } = useAppData();
+  const { selectedWell, setSelectedWellId, wells, saveDaily, saveWell, snapshot, pushToast } = useAppData();
   const { d, fmtNum } = useI18n();
   const [record, setRecord] = useState<DailyRecord>(() => emptyRecord(selectedWell));
   const [kbe, setKbe] = useState({ opening_stock: 0, oil_production: 0, crude_transfer: 0 });
   const [tanks, setTanks] = useState<Tanks>(() => ({ mos: emptyTank(), cpa: emptyTank() }));
   const [pasteOpen, setPasteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (selectedWell && record.well_id !== selectedWell.id) {
+      setRecord((r) => ({
+        ...emptyRecord(selectedWell),
+        date: r.date,
+        hour: r.hour,
+        shift: r.shift,
+        ambient_temp_c: r.ambient_temp_c,
+        weather: r.weather,
+      }));
+    }
+  }, [selectedWell, record.well_id]);
 
   const set = <K extends keyof DailyRecord>(key: K, value: DailyRecord[K]) =>
     setRecord((r) => ({ ...r, [key]: value }));
@@ -135,6 +148,7 @@ export function DataEntryPage() {
     setRecord((r) => ({ ...r, [`${param}_psi`]: value }) as DailyRecord);
 
   const selectWell = (w: Well) => {
+    setSelectedWellId(w.id);
     setRecord((r) => ({
       ...emptyRecord(w),
       date: r.date,
