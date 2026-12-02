@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.48.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lenis": "^1.1.18",
     "motion": "^12.23.12",
     "react": "^18.3.1",

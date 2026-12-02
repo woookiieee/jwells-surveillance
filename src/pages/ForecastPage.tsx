@@ -5,6 +5,8 @@ import { useMemo } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from 'motion/react';
 import { CHART_COLORS, TrendChart, type TrendPoint } from '../components/charts/TrendChart';
+import { PageHeader } from '../components/PageHeader';
+import { WellSwitch } from '../components/WellSwitch';
 import CountUp from '../components/reactbits/CountUp';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
@@ -86,11 +88,8 @@ export function ForecastPage() {
   const reg = model.regression;
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-extrabold">{d.forecast.title}</h1>
-        <p className="text-xs text-slate-500 dark:text-slate-400">{d.forecast.subtitle}</p>
-      </div>
+    <div className="space-y-4 rise-list">
+      <PageHeader title={d.forecast.title} subtitle={d.forecast.subtitle} right={<WellSwitch />} />
 
       {/* Method comparison cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -125,7 +124,7 @@ export function ForecastPage() {
                 <dd className="num font-semibold">{fmtNum(arps.r2, 3)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.points}</dt>
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.pointsLabel}</dt>
                 <dd className="num font-semibold">{t(d.forecast.points, { n: arps.n })}</dd>
               </div>
               {arpsForecast && (
@@ -167,7 +166,7 @@ export function ForecastPage() {
                 <dd className="num font-semibold">{fmtNum(reg.r2, 3)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.points}</dt>
+                <dt className="text-slate-500 dark:text-slate-400">{d.forecast.pointsLabel}</dt>
                 <dd className="num font-semibold">{t(d.forecast.points, { n: reg.n })}</dd>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">{d.forecast.weightsNote}</p>

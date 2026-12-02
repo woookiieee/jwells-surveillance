@@ -5,20 +5,24 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Control-room palette: steel neutrals + oil accent + semantic status colors.
+        // Control-room palette, softened for long shifts: warm bone light mode,
+        // deep calm navy dark mode, oil accent, semantic status colors.
         surface: {
-          light: '#f4f6f8',
-          dark: '#0b1220',
+          light: '#f5f4f0',
+          dark: '#0e1522',
         },
         panel: {
-          light: '#ffffff',
-          dark: '#111a2c',
+          light: '#fbfaf7',
+          dark: '#142033',
         },
         accent: {
           DEFAULT: '#f59e0b',
           strong: '#d97706',
           soft: '#fef3c7',
         },
+        // Simulation palette borrowed from the GenCompl.ai reference.
+        ink: '#04060c',
+        bone: '#f0f1f1',
         status: {
           normal: '#10b981',
           warning: '#f59e0b',

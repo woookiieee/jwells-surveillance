@@ -7,10 +7,10 @@
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-surface-light text-slate-800 antialiased;
+    @apply bg-surface-light text-slate-700 antialiased;
   }
   html.dark body {
-    @apply bg-surface-dark text-slate-200;
+    @apply bg-surface-dark text-slate-300;
   }
   ::-webkit-scrollbar {
     width: 10px;
@@ -60,8 +60,81 @@
   }
 }
 
+/* Staggered entrance for a page's top-level sections. Pure CSS so it costs
+   nothing and skips automatically under prefers-reduced-motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .rise-list > * {
+    animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .rise-list > *:nth-child(1) { animation-delay: 0.02s; }
+  .rise-list > *:nth-child(2) { animation-delay: 0.07s; }
+  .rise-list > *:nth-child(3) { animation-delay: 0.12s; }
+  .rise-list > *:nth-child(4) { animation-delay: 0.17s; }
+  .rise-list > *:nth-child(5) { animation-delay: 0.22s; }
+  .rise-list > *:nth-child(n + 6) { animation-delay: 0.26s; }
+}
+
+/* Skeleton placeholders (honest loading state, anti-slop). */
+.skel {
+  @apply animate-pulse rounded bg-slate-300/60;
+}
+html.dark .skel {
+  @apply bg-slate-600/40;
+}
+
 /* Focus visibility for keyboard operators (anti-slop: akses) */
 :focus-visible {
   outline: 2px solid #f59e0b;
   outline-offset: 2px;
+}
+
+/* Page hero: adaptive band. Light mode = soft bone with pastel peach-to-sky;
+   dark mode = deep space with the same glow (GenCompl.ai reference). */
+.page-hero {
+  border: 1px solid rgba(4, 6, 12, 0.08);
+  background:
+    radial-gradient(120% 160% at 12% 0%, rgba(253, 201, 176, 0.55) 0%, rgba(253, 201, 176, 0) 52%),
+    radial-gradient(110% 150% at 88% 10%, rgba(122, 221, 252, 0.45) 0%, rgba(122, 221, 252, 0) 55%),
+    #f0f1f1;
+  color: #04060c;
+}
+html.dark .page-hero {
+  border-color: rgba(122, 221, 252, 0.25);
+  background:
+    radial-gradient(120% 160% at 12% 0%, rgba(253, 201, 176, 0.22) 0%, rgba(253, 201, 176, 0) 52%),
+    radial-gradient(110% 150% at 88% 10%, rgba(122, 221, 252, 0.2) 0%, rgba(122, 221, 252, 0) 55%),
+    #04060c;
+  color: #f0f1f1;
+}
+.page-hero .chip {
+  border-color: rgba(4, 6, 12, 0.15) !important;
+  background: rgba(4, 6, 12, 0.05) !important;
+}
+.page-hero .chip button {
+  color: #04060c;
+}
+.page-hero .chip button[aria-pressed='true'] {
+  background: #04060c;
+  color: #f0f1f1;
+}
+html.dark .page-hero .chip {
+  border-color: rgba(240, 241, 241, 0.25) !important;
+  background: rgba(240, 241, 241, 0.08) !important;
+}
+html.dark .page-hero .chip button {
+  color: #f0f1f1;
+}
+html.dark .page-hero .chip button[aria-pressed='true'] {
+  background: rgba(240, 241, 241, 0.92);
+  color: #04060c;
 }

@@ -6,6 +6,8 @@ import { useReducedMotion } from 'motion/react';
 import { useMemo } from 'react';
 import Counter from '../components/reactbits/Counter';
 import SpotlightCard from '../components/reactbits/SpotlightCard';
+import { PageHeader } from '../components/PageHeader';
+import { WellSwitch } from '../components/WellSwitch';
 import { CHART_COLORS, TrendChart, type TrendPoint } from '../components/charts/TrendChart';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppData } from '../lib/AppDataContext';
@@ -128,22 +130,24 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-extrabold">{d.dashboard.title}</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {selectedWell &&
-              t(d.dashboard.wellContext, { well: selectedWell.id }) +
-                (latest ? ` · ${t(d.dashboard.lastUpdated, { date: fmtDate(latest.date), hour: latest.hour })}` : '') +
-                ` · ${t(d.dashboard.records, { count: wellRows.length })}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {retraining && <span className="text-xs text-slate-500 dark:text-slate-400">{d.states.retraining}</span>}
-          <StatusBadge level={worst} small />
-        </div>
-      </div>
+    <div className="space-y-4 rise-list">
+      <PageHeader
+        title={d.dashboard.title}
+        subtitle={
+          selectedWell
+            ? t(d.dashboard.wellContext, { well: selectedWell.id }) +
+              (latest ? ` · ${t(d.dashboard.lastUpdated, { date: fmtDate(latest.date), hour: latest.hour })}` : '') +
+              ` · ${t(d.dashboard.records, { count: wellRows.length })}`
+            : undefined
+        }
+        right={
+          <>
+            {retraining && <span className="text-xs opacity-70">{d.states.retraining}</span>}
+            <StatusBadge level={worst} small />
+            <WellSwitch />
+          </>
+        }
+      />
 
       {/* KPI cards (React Bits SpotlightCard + Counter odometer) */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
@@ -233,7 +237,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
         </section>
 
         {/* Alerts summary + forecast preview */}
-        <div className="space-y-4">
+        <div className="space-y-4 rise-list">
           <section className="panel p-4" aria-label={d.dashboard.alertsTitle}>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold">{d.dashboard.alertsTitle}</h2>

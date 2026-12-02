@@ -10,24 +10,27 @@ import { useAuth } from './lib/auth';
 import { useAppData } from './lib/AppDataContext';
 import { WellIcon } from './components/ui/Schematics';
 import { ToastHost } from './components/ToastHost';
+import { SkeletonPage } from './components/ui/Skeleton';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DataEntryPage } from './pages/DataEntryPage';
 import { AnalysisPage } from './pages/AnalysisPage';
 import { ForecastPage } from './pages/ForecastPage';
+import { SimulationPage } from './pages/SimulationPage';
 import { BackupPage } from './pages/BackupPage';
 
-type Page = 'dashboard' | 'entry' | 'analysis' | 'forecast' | 'backup';
+type Page = 'dashboard' | 'entry' | 'analysis' | 'forecast' | 'simulation' | 'backup';
 
 const NAV: { key: Page; label: keyof ReturnType<typeof navKeys> }[] = [
   { key: 'dashboard', label: 'dashboard' },
   { key: 'entry', label: 'dataEntry' },
   { key: 'analysis', label: 'analysis' },
   { key: 'forecast', label: 'forecast' },
+  { key: 'simulation', label: 'simulation' },
   { key: 'backup', label: 'backup' },
 ];
 function navKeys() {
-  return { dashboard: '', dataEntry: '', analysis: '', forecast: '', backup: '' };
+  return { dashboard: '', dataEntry: '', analysis: '', forecast: '', simulation: '', backup: '' };
 }
 
 function SmoothScroll() {
@@ -154,20 +157,21 @@ export default function App() {
             </div>
           )}
           {loading && !snapshot ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">{d.states.loading}</div>
+            <SkeletonPage label={d.states.loading} />
           ) : (
             <AnimatePresence mode="wait">
               <motion.div
                 key={page}
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               >
                 {page === 'dashboard' && <DashboardPage onNavigate={(p) => setPage(p as Page)} />}
                 {page === 'entry' && <DataEntryPage />}
                 {page === 'analysis' && <AnalysisPage />}
                 {page === 'forecast' && <ForecastPage />}
+                {page === 'simulation' && <SimulationPage />}
                 {page === 'backup' && <BackupPage />}
               </motion.div>
             </AnimatePresence>

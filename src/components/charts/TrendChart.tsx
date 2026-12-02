@@ -10,6 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useI18n } from '../../lib/i18n';
+import { useTheme } from '../../lib/theme';
 
 export interface TrendPoint {
   date: string;
@@ -24,22 +25,26 @@ interface TrendChartProps {
 
 export function TrendChart({ points, series, height = 240 }: TrendChartProps) {
   const { d, fmtDate, fmtNum } = useI18n();
-  const grid = document.documentElement.classList.contains('dark');
-  const axisColor = grid ? '#64748b' : '#94a3b8';
+  // Theme-reactive: the hook re-renders this chart when the toggle flips, so
+  // grid/tooltip colors follow the mode instead of the DOM class at mount.
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
+  const gridColor = dark ? '#1e293b' : '#e5e2da';
+  const axisColor = dark ? '#64748b' : '#94a3b8';
 
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={points} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
-        <CartesianGrid stroke={grid ? '#1e293b' : '#e2e8f0'} strokeDasharray="3 3" />
+        <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
         <XAxis dataKey="date" tick={{ fill: axisColor, fontSize: 11 }} tickFormatter={(v: string) => v.slice(5)} minTickGap={24} />
         <YAxis tick={{ fill: axisColor, fontSize: 11 }} width={48} />
         <RTooltip
           contentStyle={{
-            background: grid ? '#111a2c' : '#ffffff',
-            border: '1px solid ' + (grid ? '#334155' : '#e2e8f0'),
+            background: dark ? '#142033' : '#fbfaf7',
+            border: '1px solid ' + (dark ? '#334155' : '#ddd9cf'),
             borderRadius: 8,
             fontSize: 12,
-            color: grid ? '#e2e8f0' : '#1e293b',
+            color: dark ? '#e2e8f0' : '#334155',
           }}
           labelFormatter={(v) => fmtDate(String(v))}
           formatter={(value: number | string, name: string) => [fmtNum(Number(value), 2), name]}

@@ -42,7 +42,7 @@ export function BackupPage() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 rise-list">
       <div>
         <h1 className="text-lg font-extrabold">{d.backup.title}</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">{d.backup.subtitle}</p>

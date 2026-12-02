@@ -34,13 +34,16 @@ export function dayIndex(dateIso: string, originIso: string): number {
   return Math.round((a - b) / 86400000);
 }
 
+// Feature vector of one daily record: [online hours, ESP Hz or SRP strokes
+// per minute, intake pressure (or THP when unmeasured), weather intensity].
+// Exported so the what-if simulation asks the model questions in the same
+// feature space the model was trained on.
+export function rowFeatures(r: DailyRecord): number[] {
+  return [r.online_hours, r.esp_hz ?? r.spm ?? 0, r.pip_avg_psi ?? r.thp_psi, WEATHER_INTENSITY[r.weather] ?? 0];
+}
+
 function buildFeatures(rows: DailyRecord[]): { X: number[][]; y: number[] } {
-  const X = rows.map((r) => [
-    r.online_hours,
-    r.esp_hz ?? r.spm ?? 0,
-    r.pip_avg_psi ?? r.thp_psi,
-    WEATHER_INTENSITY[r.weather] ?? 0,
-  ]);
+  const X = rows.map(rowFeatures);
   const y = rows.map((r) => r.bopd);
   return { X, y };
 }

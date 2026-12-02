@@ -3,6 +3,8 @@
 
 import { useMemo } from 'react';
 import { ControlLoop } from '../components/ControlLoop';
+import { PageHeader } from '../components/PageHeader';
+import { WellSwitch } from '../components/WellSwitch';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
@@ -50,8 +52,12 @@ export function AnalysisPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-lg font-extrabold">{d.analysis.title}</h1>
+    <div className="space-y-4 rise-list">
+      <PageHeader
+        title={d.analysis.title}
+        subtitle={latest ? `${fmtDate(latest.date)} · ${latest.hour} · ${selectedWell?.id}` : undefined}
+        right={<WellSwitch />}
+      />
 
       <section className="panel p-4" aria-label={d.dashboard.deltasTitle}>
         <h2 className="text-sm font-bold">{d.dashboard.deltasTitle}</h2>

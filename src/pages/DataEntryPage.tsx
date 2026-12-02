@@ -48,6 +48,7 @@ import { GaugeIcon, gaugeClassColor } from '../components/ui/GaugeIcon';
 import { DepthSection, EquipmentIcon, LiftSchematic } from '../components/ui/Schematics';
 import { HelpHint } from '../components/ui/Tooltip';
 import { Modal } from '../components/ui/Modal';
+import { PageHeader } from '../components/PageHeader';
 import { parseReportText, SAMPLE_REPORT, type ParsedReport } from '../lib/parse/reportParser';
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
@@ -148,6 +149,9 @@ export function DataEntryPage() {
     setRecord((r) => ({ ...r, [`${param}_psi`]: value }) as DailyRecord);
 
   const selectWell = (w: Well) => {
+    // The selected well is app-wide state: the form, the other pages and the
+    // save path all follow it. Without this the card never highlighted and the
+    // record was saved under the previously selected well.
     setSelectedWellId(w.id);
     setRecord((r) => ({
       ...emptyRecord(w),
@@ -251,13 +255,15 @@ export function DataEntryPage() {
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-extrabold">{d.form.title}</h1>
-        <button type="button" className="btn-ghost !min-h-0 px-3 py-1.5 text-xs" onClick={() => setPasteOpen(true)}>
-          ⎘ {d.paste.button}
-        </button>
-      </div>
+    <form onSubmit={onSubmit} className="space-y-4 rise-list">
+      <PageHeader
+        title={d.form.title}
+        right={
+          <button type="button" className="chip min-h-[40px] rounded-full border border-slate-200 bg-slate-100 px-4 text-xs font-bold dark:border-slate-700 dark:bg-slate-900/70" onClick={() => setPasteOpen(true)}>
+            ⎘ {d.paste.button}
+          </button>
+        }
+      />
 
       {/* Well selector + depth + lift + equipment */}
       <div className={sectionCls}>

@@ -13,6 +13,7 @@ export default defineConfig({
           charts: ['recharts'],
           xlsx: ['xlsx'],
           supabase: ['@supabase/supabase-js'],
+          pdf: ['jspdf', 'jspdf-autotable'],
         },
       },
     },
