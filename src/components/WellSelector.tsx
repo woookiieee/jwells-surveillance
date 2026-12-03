@@ -70,7 +70,7 @@ export function WellSelector() {
               <div className="mt-2 flex items-center gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
                 <LiftSchematic lift={w.lift_type} size={30} active={selected} />
                 <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  {w.lift_type === 'esp' ? d.lift.esp : d.lift.srp}
+                  {d.lift[w.lift_type]}
                 </span>
               </div>
             </motion.button>
@@ -100,6 +100,7 @@ function AddWellModal({
   const [depth, setDepth] = useState('');
   const [pumpDepth, setPumpDepth] = useState('');
   const [lift, setLift] = useState<Well['lift_type']>('esp');
+  const [power, setPower] = useState<Well['power_source']>(null);
   const [equipment, setEquipment] = useState<EquipmentKey[]>(['tubing', 'wellhead', 'gauge']);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,6 +112,7 @@ function AddWellModal({
     setDepth('');
     setPumpDepth('');
     setLift('esp');
+    setPower(null);
     setEquipment(['tubing', 'wellhead', 'gauge']);
     setError(null);
   };
@@ -134,6 +136,7 @@ function AddWellModal({
       depth_m: depthM,
       depth_class: depthM < 800 ? 'shallow' : depthM <= 2000 ? 'intermediate' : depthM <= 3500 ? 'deep' : 'ultra_deep',
       lift_type: lift,
+      power_source: power,
       pump_depth_m: Number(pumpDepth) || depthM - 50,
       fluid_gradient_psi_per_m: 0.098,
       equipment,
@@ -190,7 +193,25 @@ function AddWellModal({
                 }`}
               >
                 <LiftSchematic lift={l} size={44} active={lift === l} />
-                {l === 'esp' ? d.lift.esp : d.lift.srp}
+                {d.lift[l]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <span className="field-label">{d.wells.powerLabel}</span>
+          <div className="flex gap-2">
+            {(['diesel', 'gas', 'pln'] as const).map((ps) => (
+              <button
+                key={ps}
+                type="button"
+                onClick={() => setPower(power === ps ? null : ps)}
+                aria-pressed={power === ps}
+                className={`flex-1 rounded border px-2 py-1.5 text-xs font-semibold ${
+                  power === ps ? 'border-accent bg-accent/10' : 'border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {d.wells[`power_${ps}` as keyof typeof d.wells] as string}
               </button>
             ))}
           </div>

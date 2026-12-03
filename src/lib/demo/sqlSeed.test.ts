@@ -1,22 +1,26 @@
-// Guards: the committed supabase_schema.sql must carry the 25 Nov 2026 report
-// values, the login user, and RLS policies, so a fresh Supabase project shows
-// charts and analysis on first open.
+// Guards: the committed supabase_schema.sql must carry the REAL production
+// history, the login-user docs, privileges and RLS policies, so a fresh
+// Supabase project shows charts and analysis on first open.
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildSeedSql } from './sqlSeedGen';
+import { generateSeedDaily } from './seed';
 
 describe('supabase_schema.sql', () => {
   const sql = readFileSync('supabase_schema.sql', 'utf8');
 
-  it('contains the report-day seed values for WSI-01', () => {
-    expect(sql).toContain("4.47, 900.14, 24, 'production', 9, 20, 236, 233");
-    expect(sql).toContain("53, null, null, 'normal'");
-  });
-
-  it('contains the report-day seed values for CAL-01', () => {
-    expect(sql).toContain("25.08, 0, 3, 'production', 0, 0");
-    expect(sql).toContain("'open_shut'");
+  it('embeds the real history (first and last real rows present)', () => {
+    const daily = generateSeedDaily();
+    const first = daily[0];
+    const last = daily.at(-1)!;
+    // Spot-check by unique real values rather than full row formatting.
+    expect(sql).toContain('2024-12-12');
+    expect(sql).toContain('2026-10-11');
+    expect(sql).toContain('7.144');
+    expect(sql).toContain('910.86');
+    expect(sql).toContain('24.183');
+    expect(daily.length).toBeGreaterThan(700);
   });
 
   it('enables RLS and gates inserts by user_email', () => {

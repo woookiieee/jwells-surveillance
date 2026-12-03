@@ -59,6 +59,11 @@ export const en: Dictionary = {
     saveWell: 'Save Well',
     idExists: 'Well ID already in use',
     coordsApprox: 'Coordinates are approximate village-level positions; correct them if survey data exists.',
+    powerLabel: 'Power Source',
+    power_diesel: 'Diesel Genset',
+    power_gas: 'Gas Engine',
+    power_pln: 'Grid (PLN)',
+    powerTooltip: 'Well-site energy source: diesel genset, gas engine, or the PLN grid.',
     idTooltip: 'Unique well code, e.g. WSI-01. Follow the field report style.',
   },
   depth: {
@@ -76,8 +81,10 @@ export const en: Dictionary = {
     label: 'Artificial Lift / Pump',
     esp: 'ESP (Electric Submersible Pump)',
     srp: 'Sucker Rod Pump (SRP/SSP)',
+    nf: 'Natural Flow (No Pump)',
     espTooltip: 'Electric pump installed downhole, speed controlled by frequency (Hz) via a VSD.',
     srpTooltip: 'Piston pump driven by sucker rods, measured in SPM & stroke length.',
+    nfTooltip: 'The well flows on its own formation pressure, no pump; measured THP/CP and flowline.',
     schematic: 'Schematic',
   },
   pressure: {

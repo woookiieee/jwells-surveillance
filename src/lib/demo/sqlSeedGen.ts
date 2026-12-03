@@ -10,8 +10,8 @@ const q = (s: string): string => `'${s.replace(/'/g, "''")}'`;
 
 export function buildSeedSql(): string {
   const wells = generateSeedWells();
-  const daily = generateSeedDaily(wells);
-  const { kbe, mos } = generateSeedStocks(daily);
+  const daily = generateSeedDaily();
+  const { kbe, mos } = generateSeedStocks();
 
   const parts: string[] = [];
 
@@ -19,13 +19,13 @@ export function buildSeedSql(): string {
 -- JWells - Oil Well Production Surveillance & Forecasting System
 -- supabase_schema.sql: tables, privileges, RLS policies, and seed data.
 --
--- Run in the Supabase SQL editor (whole file at once). Seed rows include the
--- field report of ${REPORT_DATE} (WSI-01: 4.47 BOPD, 900.14 BWPD, 99.5% WC,
--- THP 9 Psi, CP 20 Psi, ESP 53 Hz, Intake 236 Psi [Last 233]; CAL-01:
--- 25.08 BOPD, 0 BWPD, 3 h online, THP 0, CP 0) plus 59 days of generated
--- history so charts and the forecast models have context on first open.
--- Stock values are coherent mass-balance examples; replace them with real
--- gauging data as it becomes available.
+-- Run in the Supabase SQL editor (whole file at once). The seed is the REAL
+-- production history converted from the field Excel workbooks: daily
+-- per-well oil/water/gross (WSI-01 from Dec 2024, CAL-01 since Jul 2026)
+-- through ${REPORT_DATE}, plus the KBE / MOS-PPSDM stock mass balance with
+-- real tank closings. Openings are chained from the previous closing and the
+-- remaining movement derived, so the app mass-balance constraints hold.
+-- Weather/shift/hour were not in the workbooks and carry neutral defaults.
 -- =============================================================`);
 
   parts.push(`-- ---------- 1. Tables ----------
@@ -37,6 +37,7 @@ create table if not exists public.wells (
   depth_m numeric not null,
   depth_class text not null,
   lift_type text not null,
+  power_source text,
   pump_depth_m numeric not null,
   fluid_gradient_psi_per_m numeric not null default 0.098,
   equipment jsonb not null default '[]'::jsonb,
@@ -145,6 +146,10 @@ alter table public.stock_kbe enable row level security;
 alter table public.stock_mos enable row level security;
 alter table public.stock_cpa enable row level security;
 
+-- Migration: the wells power-source column was added after the first run;
+-- existing projects get it without touching their rows.
+alter table public.wells add column if not exists power_source text;
+
 -- ---------- 2b. Table privileges ----------
 -- Privileges are separate from RLS policies: newer projects do not auto-grant
 -- the API roles on tables created by this script (42501 permission denied).
@@ -226,10 +231,10 @@ create policy cpa_update on public.stock_cpa for update to authenticated
   // ---------- 4. Seed wells ----------
   const wellRows = wells.map(
     (w) =>
-      `  (${q(w.id)}, ${q(w.location)}, ${w.latitude}, ${w.longitude}, ${w.depth_m}, ${q(w.depth_class)}, ${q(w.lift_type)}, ${w.pump_depth_m}, ${w.fluid_gradient_psi_per_m}, ${q(JSON.stringify(w.equipment))}, ${q(JSON.stringify(w.gauge_classes))})`,
+      `  (${q(w.id)}, ${q(w.location)}, ${w.latitude}, ${w.longitude}, ${w.depth_m}, ${q(w.depth_class)}, ${q(w.lift_type)}, ${w.power_source ? q(w.power_source) : 'null'}, ${w.pump_depth_m}, ${w.fluid_gradient_psi_per_m}, ${q(JSON.stringify(w.equipment))}, ${q(JSON.stringify(w.gauge_classes))})`,
   );
   parts.push(`-- ---------- 5. Seed wells ----------
-insert into public.wells (id, location, latitude, longitude, depth_m, depth_class, lift_type, pump_depth_m, fluid_gradient_psi_per_m, equipment, gauge_classes)
+insert into public.wells (id, location, latitude, longitude, depth_m, depth_class, lift_type, power_source, pump_depth_m, fluid_gradient_psi_per_m, equipment, gauge_classes)
 values
 ${wellRows.join(',\n')}
 on conflict (id) do nothing;`);
@@ -239,7 +244,7 @@ on conflict (id) do nothing;`);
     (r) =>
       `  (${q(r.well_id)}, ${q(r.date)}, ${q(r.hour)}, ${q(r.shift)}, ${r.ambient_temp_c}, ${q(r.weather)}, ${num(r.bopd)}, ${num(r.bwpd)}, ${num(r.online_hours)}, ${q(r.status)}, ${num(r.thp_psi)}, ${num(r.cp_psi)}, ${num(r.pip_avg_psi)}, ${num(r.pip_last_psi)}, ${num(r.pdp_psi)}, ${num(r.flowline_psi)}, ${num(r.esp_hz)}, ${num(r.spm)}, ${num(r.stroke_length_m)}, ${q(r.op_mode)}, ${num(r.sfl_m)}, ${num(r.wfl_m)})`,
   );
-  parts.push(`-- ---------- 6. Seed daily production (60 days ending ${REPORT_DATE}) ----------
+  parts.push(`-- ---------- 6. Seed daily production (real history through ${REPORT_DATE}) ----------
 insert into public.daily_production
   (well_id, date, hour, shift, ambient_temp_c, weather, bopd, bwpd, online_hours, status, thp_psi, cp_psi, pip_avg_psi, pip_last_psi, pdp_psi, flowline_psi, esp_hz, spm, stroke_length_m, op_mode, sfl_m, wfl_m)
 values

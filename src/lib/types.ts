@@ -1,6 +1,9 @@
 // Domain types for JWells Surveillance. Field names mirror supabase_schema.sql.
 
-export type LiftType = 'esp' | 'srp';
+export type LiftType = 'esp' | 'srp' | 'nf'; // nf = natural flow (no pump)
+// What powers the well site (ESP motor, instruments): diesel genset, gas
+// engine, or the PLN grid.
+export type PowerSource = 'diesel' | 'gas' | 'pln';
 export type WellStatus = 'production' | 'injection' | 'suspended' | 'abandoned';
 export type OperationMode = 'normal' | 'rocking' | 'open_shut';
 export type Shift = 'pagi' | 'siang' | 'sore' | 'malam';
@@ -24,6 +27,7 @@ export interface Well {
   depth_m: number;
   depth_class: DepthClass;
   lift_type: LiftType;
+  power_source?: PowerSource | null;
   pump_depth_m: number;
   fluid_gradient_psi_per_m: number;
   equipment: EquipmentKey[];

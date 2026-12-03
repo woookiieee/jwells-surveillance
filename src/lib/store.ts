@@ -12,7 +12,7 @@ import {
   readCache,
   removeFromOutbox,
 } from './backup/local-backup';
-import { generateSeedDaily, generateSeedStocks, generateSeedWells, REPORT_DATE } from './demo/seed';
+import { generateSeedDaily, generateSeedStocks, generateSeedWells, SEED_FIRST_DATE, REPORT_DATE } from './demo/seed';
 import { availableToLift, closingStockKbe, closingStockMos, roundStock } from './calc/production';
 import { facilityByKey } from './facilities';
 
@@ -99,10 +99,13 @@ async function demoSnapshot(): Promise<DataSnapshot> {
   let wells = (await demoStore('wells')) as Well[] | undefined;
   let daily = (await demoStore('daily')) as DailyRecord[] | undefined;
   let stocks = (await demoStore('stocks')) as { kbe: StockKbe[]; mos: StockMos[]; cpa?: StockTank[] } | undefined;
-  if (!wells || !daily || !stocks) {
+  // Migration: browsers that still hold the old generated dummy seed (it has
+  // no row on the real history's first day) are reseeded with real data.
+  const stale = daily && daily.length > 0 && !daily.some((r) => r.date === SEED_FIRST_DATE);
+  if (!wells || !daily || !stocks || stale) {
     wells = generateSeedWells();
-    daily = generateSeedDaily(wells);
-    stocks = generateSeedStocks(daily);
+    daily = generateSeedDaily();
+    stocks = generateSeedStocks();
     await demoStore('wells', wells);
     await demoStore('daily', daily);
     await demoStore('stocks', stocks);

@@ -77,7 +77,21 @@ export function SrpSchematic({ size = 72, active = false }: { size?: number; act
 }
 
 export function LiftSchematic({ lift, size = 72, active = false }: { lift: LiftType; size?: number; active?: boolean }) {
-  return lift === 'esp' ? <EspSchematic size={size} active={active} /> : <SrpSchematic size={size} active={active} />;
+  if (lift === 'esp') return <EspSchematic size={size} active={active} />;
+  if (lift === 'srp') return <SrpSchematic size={size} active={active} />;
+  // Natural flow: a wellhead tree with an open flow arrow, no pump hardware.
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={active ? 'text-accent' : ''}>
+      <path
+        d="M12 28 L20 28 L20 16 L26 16 M20 16 L20 8 L26 8 M23 4 L23 8 M20 8 L14 8 M16 4 L16 8 M4 24 L10 24 M10 21 L14 24 L10 27 Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 // Compact well card icon: derrick silhouette with location pin hint.

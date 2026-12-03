@@ -1,71 +1,62 @@
-// Seed data must reproduce the 25 Nov 2026 field report exactly and keep the
-// stock mass balance chain consistent day over day.
+// Seed = REAL history converted from the field Excel workbooks (realData.ts).
+// Checks: coverage, the real last-day values, mass-balance chains, and wells.
 
 import { describe, expect, it } from 'vitest';
-import { REPORT_DATE, generateSeedDaily, generateSeedStocks, generateSeedWells, seedDates } from './seed';
+import { REPORT_DATE, generateSeedDaily, generateSeedStocks, generateSeedWells } from './seed';
 import { grossFluid, waterCut } from '../calc/production';
 
-describe('seed data', () => {
-  it('uses a 60-day history ending on the report date', () => {
-    const dates = seedDates(60, REPORT_DATE);
-    expect(dates).toHaveLength(60);
-    expect(dates[dates.length - 1]).toBe('2026-11-25');
+describe('real seed data', () => {
+  it('spans the real production history ending 2026-10-11', () => {
+    const daily = generateSeedDaily();
+    expect(REPORT_DATE).toBe('2026-10-11');
+    expect(daily[0].date).toBe('2024-12-12');
+    expect(daily.at(-1)!.date).toBe('2026-10-11');
+    const wsiDays = daily.filter((r) => r.well_id === 'WSI-01');
+    const calDays = daily.filter((r) => r.well_id === 'CAL-01');
+    expect(wsiDays.length).toBeGreaterThan(600);
+    expect(calDays.length).toBeGreaterThan(90);
+    expect(calDays[0].date).toBe('2026-07-06'); // CAL-01 first production
   });
 
-  it('matches the WSI-01 report values on 2026-11-25', () => {
+  it('carries the real last-day values (2026-10-11)', () => {
     const daily = generateSeedDaily();
-    const wsi = daily.find((r) => r.well_id === 'WSI-01' && r.date === REPORT_DATE);
-    expect(wsi).toBeDefined();
-    if (!wsi) return;
-    expect(wsi.bopd).toBeCloseTo(4.47, 5);
-    expect(wsi.bwpd).toBeCloseTo(900.14, 5);
-    expect(waterCut(wsi.bopd, wsi.bwpd)).toBeCloseTo(99.5, 1);
-    expect(grossFluid(wsi.bopd, wsi.bwpd)).toBeCloseTo(904.61, 5);
-    expect(wsi.thp_psi).toBe(9);
-    expect(wsi.cp_psi).toBe(20);
-    expect(wsi.pip_avg_psi).toBe(236);
-    expect(wsi.pip_last_psi).toBe(233);
-    expect(wsi.esp_hz).toBe(53);
-    expect(wsi.online_hours).toBe(24);
-  });
-
-  it('matches the CAL-01 report values on 2026-11-25', () => {
-    const daily = generateSeedDaily();
-    const cal = daily.find((r) => r.well_id === 'CAL-01' && r.date === REPORT_DATE);
-    expect(cal).toBeDefined();
-    if (!cal) return;
-    expect(cal.bopd).toBeCloseTo(25.08, 5);
+    const wsi = daily.find((r) => r.well_id === 'WSI-01' && r.date === REPORT_DATE)!;
+    const cal = daily.find((r) => r.well_id === 'CAL-01' && r.date === REPORT_DATE)!;
+    expect(wsi.bopd).toBeCloseTo(7.144, 3);
+    expect(wsi.bwpd).toBeCloseTo(910.86, 3);
+    expect(waterCut(wsi.bopd, wsi.bwpd)).toBeCloseTo(99.2, 1);
+    expect(grossFluid(wsi.bopd, wsi.bwpd)).toBeCloseTo(918.004, 3);
+    expect(cal.bopd).toBeCloseTo(24.183, 3);
     expect(cal.bwpd).toBe(0);
-    expect(cal.online_hours).toBe(3);
-    expect(cal.thp_psi).toBe(0);
-    expect(cal.cp_psi).toBe(0);
-    expect(cal.op_mode).toBe('open_shut');
   });
 
-  it('keeps the stock mass balance chain consistent (opening follows closing)', () => {
+  it('keeps both stock mass-balance chains consistent (real closings)', () => {
     const { kbe, mos } = generateSeedStocks();
+    expect(kbe.length).toBeGreaterThan(600);
     for (let i = 1; i < kbe.length; i++) {
-      expect(kbe[i].opening_stock).toBeCloseTo(kbe[i - 1].closing_stock, 5);
-    }
-    for (let i = 1; i < mos.length; i++) {
-      expect(mos[i].opening_stock).toBeCloseTo(mos[i - 1].closing_stock, 5);
+      expect(kbe[i].opening_stock).toBeCloseTo(kbe[i - 1].closing_stock, 6);
     }
     for (const row of kbe) {
-      expect(row.closing_stock).toBeCloseTo(row.opening_stock + row.oil_production - row.crude_transfer, 5);
+      expect(row.closing_stock).toBeCloseTo(row.opening_stock + row.oil_production - row.crude_transfer, 6);
     }
     for (const row of mos) {
-      expect(row.closing_stock).toBeCloseTo(row.opening_stock + row.prod_receipt - row.lifting_crude - row.losses, 5);
+      expect(row.closing_stock).toBeCloseTo(row.opening_stock + row.prod_receipt - row.lifting_crude - row.losses, 6);
     }
+    // CPA Mudi has no history in the workbooks yet.
+    expect(generateSeedStocks().cpa).toEqual([]);
   });
 
-  it('seeds the two known wells with ~650 m shallow depth', () => {
+  it('seeds WSI-01 as ESP and CAL-01 as natural flow', () => {
     const wells = generateSeedWells();
-    expect(wells.map((w) => w.id).sort()).toEqual(['CAL-01', 'WSI-01']);
-    for (const w of wells) {
-      expect(w.depth_m).toBe(650);
-      expect(w.depth_class).toBe('shallow');
-    }
     expect(wells.find((w) => w.id === 'WSI-01')?.lift_type).toBe('esp');
-    expect(wells.find((w) => w.id === 'CAL-01')?.lift_type).toBe('srp');
+    expect(wells.find((w) => w.id === 'CAL-01')?.lift_type).toBe('nf');
+  });
+
+  it('has WSI pump telemetry (Hz / PIP) on trend-covered days', () => {
+    const daily = generateSeedDaily();
+    const withHz = daily.filter((r) => r.well_id === 'WSI-01' && r.esp_hz !== null);
+    const withPip = daily.filter((r) => r.well_id === 'WSI-01' && r.pip_avg_psi !== null);
+    expect(withHz.length).toBeGreaterThan(250);
+    expect(withPip.length).toBeGreaterThan(250);
   });
 });

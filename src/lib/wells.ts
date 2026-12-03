@@ -35,10 +35,10 @@ export const seedWells: Well[] = [
     latitude: -7.1686,
     longitude: 111.5853,
     depth_m: 650,
-    lift_type: 'srp',
+    lift_type: 'nf',
     pump_depth_m: 580,
     fluid_gradient_psi_per_m: DEFAULT_FLUID_GRADIENT,
-    equipment: ['tubing', 'rig', 'wellhead', 'gauge', 'sonolog'],
+    equipment: ['tubing', 'wellhead', 'gauge', 'flowmeter', 'sonolog'],
     gauge_classes: { thp: 'low', cp: 'low', pip: 'low', pdp: 'low', flowline: 'low' },
   }),
 ];
@@ -72,7 +72,7 @@ export const SLIDER_MAX: Record<GaugeParam, number> = {
   flowline: 1000,
 };
 
-export const LIFT_TYPES: LiftType[] = ['esp', 'srp'];
+export const LIFT_TYPES: LiftType[] = ['esp', 'srp', 'nf'];
 
 export const EQUIPMENT_KEYS: EquipmentKey[] = [
   'tubing',

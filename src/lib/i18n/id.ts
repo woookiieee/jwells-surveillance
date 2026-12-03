@@ -57,6 +57,11 @@ export const id = {
     saveWell: 'Simpan Sumur',
     idExists: 'Kode sumur sudah dipakai',
     coordsApprox: 'Koordinat perkiraan tingkat desa; koreksi bila punya data survei.',
+    powerLabel: 'Sumber Daya',
+    power_diesel: 'Genset Diesel',
+    power_gas: 'Gas Engine',
+    power_pln: 'Listrik (PLN)',
+    powerTooltip: 'Sumber energi lokasi sumur: genset diesel, gas engine, atau jaringan PLN.',
     idTooltip: 'Kode unik sumur, contoh WSI-01. Gunakan gaya penulisan laporan lapangan.',
   },
   depth: {
@@ -74,8 +79,10 @@ export const id = {
     label: 'Artificial Lift / Pompa',
     esp: 'ESP (Electric Submersible Pump)',
     srp: 'Sucker Rod Pump (SRP/SSP)',
+    nf: 'Natural Flow (Tanpa Pompa)',
     espTooltip: 'Pompa elektrik di dalam sumur, dikendalikan frekuensi (Hz) lewat VSD.',
     srpTooltip: 'Pompa penghisap yang digerakkan batang pompa (sucker rod), diukur SPM & panjang langkah.',
+    nfTooltip: 'Sumur mengalir dengan tekanan formasi sendiri, tanpa pompa; diukur THP/CP dan flowline.',
     schematic: 'Skema',
   },
   pressure: {

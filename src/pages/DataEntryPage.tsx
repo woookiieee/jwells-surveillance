@@ -10,6 +10,7 @@ import type {
   FacilityKey,
   GaugeParam,
   LiftType,
+  PowerSource,
   PressureClass,
   StockTank,
   Weather,
@@ -182,6 +183,13 @@ export function DataEntryPage() {
     });
   };
 
+  const POWER_OPTIONS: PowerSource[] = ['diesel', 'gas', 'pln'];
+  const selectPower = (ps: PowerSource) => {
+    if (!selectedWell) return;
+    const next = selectedWell.power_source === ps ? null : ps;
+    void saveWell({ ...selectedWell, power_source: next });
+  };
+
   // Automatic calculations (never stored, always derived).
   const bfpd = grossFluid(record.bopd, record.bwpd);
   const wc = waterCut(record.bopd, record.bwpd);
@@ -343,8 +351,8 @@ export function DataEntryPage() {
                   }`}
                 >
                   <LiftSchematic lift={l} size={52} active={selectedWell?.lift_type === l} />
-                  <span className="mt-1 font-semibold">{l === 'esp' ? d.lift.esp : d.lift.srp}</span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{l === 'esp' ? d.lift.espTooltip : d.lift.srpTooltip}</span>
+                  <span className="mt-1 font-semibold">{d.lift[l]}</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{d.lift[`${l}Tooltip` as keyof typeof d.lift] as string}</span>
                 </button>
               ))}
             </div>
@@ -376,6 +384,32 @@ export function DataEntryPage() {
                   </button>
                 );
               })}
+            </div>
+            <div className="mt-3">
+              <span className="field-label">
+                {d.wells.powerLabel} <HelpHint content={d.wells.powerTooltip} />
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {POWER_OPTIONS.map((ps) => {
+                  const on = selectedWell?.power_source === ps;
+                  return (
+                    <button
+                      key={ps}
+                      type="button"
+                      onClick={() => selectPower(ps)}
+                      aria-pressed={on}
+                      disabled={!selectedWell}
+                      className={`min-h-[36px] rounded-full border px-3 text-xs font-semibold transition ${
+                        on
+                          ? 'border-accent bg-accent/15 text-accent-strong dark:text-accent'
+                          : 'border-slate-200 text-slate-600 hover:border-accent/50 dark:border-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {d.wells[`power_${ps}` as keyof typeof d.wells] as string}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -524,12 +558,13 @@ export function DataEntryPage() {
           })}
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {selectedWell?.lift_type === 'esp' ? (
+          {selectedWell?.lift_type === 'esp' && (
             <div>
               <p className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">{d.form.liftInputsEsp}</p>
               <NumberField id="f-hz" label={d.form.espHz} tooltip={d.form.espHzTooltip} value={record.esp_hz ?? 0} onChange={(v) => set('esp_hz', v)} step="0.5" />
             </div>
-          ) : (
+          )}
+          {selectedWell?.lift_type === 'srp' && (
             <div className="grid grid-cols-2 gap-3">
               <NumberField id="f-spm" label={d.form.spm} tooltip={d.form.spmTooltip} value={record.spm ?? 0} onChange={(v) => set('spm', v)} step="0.1" />
               <NumberField id="f-stroke" label={d.form.strokeLength} tooltip={d.form.strokeLengthTooltip} value={record.stroke_length_m ?? 0} onChange={(v) => set('stroke_length_m', v)} step="0.05" />
