@@ -6,7 +6,7 @@ import type { LiftType } from '../types';
 
 export type MethodId =
   | 'esp_frequency'
-  | 'srp_pump'
+  | 'ssp_pump'
   | 'downtime'
   | 'cycle'
   | 'water_shutoff'
@@ -22,7 +22,7 @@ export type MethodId =
 // - assumption:   an uplift typed in by the engineer
 export type MethodModel = 'regression' | 'displacement' | 'massbalance' | 'inflow' | 'assumption';
 
-export type BlockReason = 'espOnly' | 'srpOnly' | 'continuousOnly' | 'intermittentOnly' | 'highWcOnly';
+export type BlockReason = 'espOnly' | 'sspOnly' | 'continuousOnly' | 'intermittentOnly' | 'highWcOnly';
 
 export type InputKey =
   | 'hz'
@@ -58,12 +58,12 @@ export interface MethodDef {
   // null when the method suits the well, otherwise why it does not.
   applies: (p: WellProfile) => BlockReason | null;
   // Regression methods change one model feature:
-  // index 0 = online hours, index 1 = ESP Hz or SRP strokes per minute.
+  // index 0 = online hours, index 1 = ESP Hz or SSP strokes per minute.
   feature?: { index: 0 | 1; input: InputKey; expectPositive: boolean };
 }
 
 const espOnly = (p: WellProfile): BlockReason | null => (p.lift === 'esp' ? null : 'espOnly');
-const srpOnly = (p: WellProfile): BlockReason | null => (p.lift === 'srp' ? null : 'srpOnly');
+const sspOnly = (p: WellProfile): BlockReason | null => (p.lift === 'ssp' ? null : 'sspOnly');
 const continuousOnly = (p: WellProfile): BlockReason | null => (p.intermittent ? 'continuousOnly' : null);
 const intermittentOnly = (p: WellProfile): BlockReason | null => (p.intermittent ? null : 'intermittentOnly');
 const highWcOnly = (p: WellProfile): BlockReason | null => (p.highWaterCut ? null : 'highWcOnly');
@@ -77,9 +77,9 @@ export const METHODS: MethodDef[] = [
     inputs: [{ key: 'hz', unit: 'Hz', min: 20, max: 70, step: 0.5 }],
   },
   {
-    id: 'srp_pump',
+    id: 'ssp_pump',
     model: 'displacement',
-    applies: srpOnly,
+    applies: sspOnly,
     inputs: [
       { key: 'spm', unit: 'SPM', min: 1, max: 20, step: 0.1 },
       { key: 'stroke', unit: 'm', min: 0.5, max: 4, step: 0.05 },

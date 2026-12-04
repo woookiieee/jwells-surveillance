@@ -12,7 +12,7 @@ import {
   readCache,
   removeFromOutbox,
 } from './backup/local-backup';
-import { generateSeedDaily, generateSeedStocks, generateSeedWells, SEED_FIRST_DATE, REPORT_DATE } from './demo/seed';
+import { generateSeedDaily, generateSeedStocks, generateSeedWells, SEED_DATA_VERSION, SEED_FIRST_DATE, REPORT_DATE } from './demo/seed';
 import { availableToLift, closingStockKbe, closingStockMos, roundStock } from './calc/production';
 import { facilityByKey } from './facilities';
 
@@ -57,6 +57,10 @@ const CACHE_KEY = 'last-snapshot';
 const DEMO_DB = 'jwells-demo';
 const DEMO_STORE = 'data';
 
+// Older rows may carry the retired 'srp' lift label; it reads as 'ssp' now.
+const normalizeLift = (w: Well): Well =>
+  (w.lift_type as string) === 'srp' ? { ...w, lift_type: 'ssp' } : w;
+
 function openDemoDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DEMO_DB, 1);
@@ -99,16 +103,19 @@ async function demoSnapshot(): Promise<DataSnapshot> {
   let wells = (await demoStore('wells')) as Well[] | undefined;
   let daily = (await demoStore('daily')) as DailyRecord[] | undefined;
   let stocks = (await demoStore('stocks')) as { kbe: StockKbe[]; mos: StockMos[]; cpa?: StockTank[] } | undefined;
-  // Migration: browsers that still hold the old generated dummy seed (it has
-  // no row on the real history's first day) are reseeded with real data.
+  const storedVersion = (await demoStore('dataVersion')) as string | undefined;
+  // Migration: browsers holding an older dataset (previous dummy seed has no
+  // row on the real history's first day; an older real dataset carries a
+  // different version stamp) are reseeded with the current real data.
   const stale = daily && daily.length > 0 && !daily.some((r) => r.date === SEED_FIRST_DATE);
-  if (!wells || !daily || !stocks || stale) {
+  if (!wells || !daily || !stocks || stale || storedVersion !== SEED_DATA_VERSION) {
     wells = generateSeedWells();
     daily = generateSeedDaily();
     stocks = generateSeedStocks();
     await demoStore('wells', wells);
     await demoStore('daily', daily);
     await demoStore('stocks', stocks);
+    await demoStore('dataVersion', SEED_DATA_VERSION);
   }
   // CPA Mudi is a new facility: it has no seed history and starts empty.
   return withCpa({
@@ -145,7 +152,7 @@ export async function loadAll(): Promise<DataSnapshot> {
     if (cpaRes.error && !isSchemaNotApplied(cpaRes.error)) throw cpaRes.error;
 
     const snapshot: DataSnapshot = {
-      wells: (wellsRes.data as Well[]) ?? [],
+      wells: ((wellsRes.data as Well[]) ?? []).map(normalizeLift),
       daily: (dailyRes.data as DailyRecord[]) ?? [],
       kbe: (kbeRes.data as StockKbe[]) ?? [],
       mos: (mosRes.data as StockMos[]) ?? [],
@@ -207,7 +214,8 @@ export async function saveDailyRecord(
   if (record.bopd < 0 || record.bwpd < 0 || record.online_hours < 0) {
     throw new Error('NEGATIVE_VALUES');
   }
-  const row = stamp(record, user);
+  // Same well+date upserts (no duplicate daily report); updated_at marks edits.
+  const row = stamp({ ...record, updated_at: new Date().toISOString() }, user);
 
   if (!isSupabaseConfigured) {
     const snapshot = await demoSnapshot();

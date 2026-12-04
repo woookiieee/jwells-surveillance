@@ -29,7 +29,7 @@ const seedWells: Well[] = [
     longitude: 0,
     depth_m: 650,
     depth_class: 'shallow',
-    lift_type: 'srp',
+    lift_type: 'ssp',
     pump_depth_m: 600,
     fluid_gradient_psi_per_m: 0.098,
     equipment: [],
@@ -128,9 +128,9 @@ describe('simulation engine', () => {
   });
 
   it('blocks methods that do not fit the well', () => {
-    const srpOnEsp = simulate({ well: esp, rows, models: espModels, methodId: 'srp_pump', values: { spm: 8, stroke: 1.5 } as never, horizon: 7 });
+    const srpOnEsp = simulate({ well: esp, rows, models: espModels, methodId: 'ssp_pump', values: { spm: 8, stroke: 1.5 } as never, horizon: 7 });
     expect(srpOnEsp.ok).toBe(false);
-    expect(srpOnEsp.ok ? null : srpOnEsp.block).toBe('srpOnly');
+    expect(srpOnEsp.ok ? null : srpOnEsp.block).toBe('sspOnly');
     const downtimeOnSrp = simulate({ well: srp, rows, models: srpModels, methodId: 'downtime', values: { hours: 24 } as never, horizon: 7 });
     expect(downtimeOnSrp.ok).toBe(false);
     expect(downtimeOnSrp.ok ? null : downtimeOnSrp.block).toBe('continuousOnly');

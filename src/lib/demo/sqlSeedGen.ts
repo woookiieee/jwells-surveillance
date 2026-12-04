@@ -26,6 +26,9 @@ export function buildSeedSql(): string {
 -- real tank closings. Openings are chained from the previous closing and the
 -- remaining movement derived, so the app mass-balance constraints hold.
 -- Weather/shift/hour were not in the workbooks and carry neutral defaults.
+-- daily_production also carries pressure_readings (intraday Psi readings,
+-- the *_psi columns store the daily average) and updated_at for same-day
+-- report edits (upsert on well_id + date, no duplicate daily reports).
 -- =============================================================`);
 
   parts.push(`-- ---------- 1. Tables ----------
@@ -71,9 +74,12 @@ create table if not exists public.daily_production (
   op_mode text not null default 'normal',
   sfl_m numeric,
   wfl_m numeric,
+  -- Intraday gauge readings; the *_psi columns above hold the daily average.
+  pressure_readings jsonb not null default '{}'::jsonb,
   username text,
   user_email text default auth.jwt() ->> 'email',
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
   unique (well_id, date)
 );
 

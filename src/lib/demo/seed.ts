@@ -5,10 +5,10 @@
 
 import type { DailyRecord, StockKbe, StockMos, StockTank, Well } from '../types';
 import { seedWells } from '../wells';
-import { REAL_DAILY, REAL_FIRST_DATE, REAL_KBE, REAL_MOS } from './realData';
+import { REAL_DATA_VERSION, REAL_DAILY, REAL_FIRST_DATE, REAL_KBE, REAL_MOS } from './realData';
 
 export const REPORT_DATE = REAL_DAILY[REAL_DAILY.length - 1].date;
-export { REAL_FIRST_DATE as SEED_FIRST_DATE };
+export { REAL_FIRST_DATE as SEED_FIRST_DATE, REAL_DATA_VERSION as SEED_DATA_VERSION };
 
 // Kept for compatibility with older callers (Backup page labels).
 export function seedDates(): string[] {

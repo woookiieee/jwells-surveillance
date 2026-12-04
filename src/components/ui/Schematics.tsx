@@ -1,4 +1,4 @@
-// Technical illustrations: well cross-section by depth class, ESP/SRP lift
+// Technical illustrations: well cross-section by depth class, ESP/SSP lift
 // schematics, well card icon, and equipment icons. Inline SVG, no external deps.
 
 import type { DepthClass, EquipmentKey, LiftType } from '../../lib/types';
@@ -58,8 +58,8 @@ export function EspSchematic({ size = 72, active = false }: { size?: number; act
   );
 }
 
-// SRP schematic: pumping unit (horsehead), sucker rod, downhole pump.
-export function SrpSchematic({ size = 72, active = false }: { size?: number; active?: boolean }) {
+// SSP schematic: pumping unit (horsehead), sucker rod, subsurface pump.
+export function SspSchematic({ size = 72, active = false }: { size?: number; active?: boolean }) {
   const pumpColor = active ? '#10b981' : 'currentColor';
   return (
     <svg width={size} height={size} viewBox="0 0 72 72" aria-hidden="true" className="shrink-0 text-slate-500 dark:text-slate-300">
@@ -78,7 +78,7 @@ export function SrpSchematic({ size = 72, active = false }: { size?: number; act
 
 export function LiftSchematic({ lift, size = 72, active = false }: { lift: LiftType; size?: number; active?: boolean }) {
   if (lift === 'esp') return <EspSchematic size={size} active={active} />;
-  if (lift === 'srp') return <SrpSchematic size={size} active={active} />;
+  if (lift === 'ssp') return <SspSchematic size={size} active={active} />;
   // Natural flow: a wellhead tree with an open flow arrow, no pump hardware.
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className={active ? 'text-accent' : ''}>

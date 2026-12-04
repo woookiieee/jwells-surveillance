@@ -1,25 +1,34 @@
-// Forecast page: Arps decline vs multivariate regression, 7/30-day BOPD
-// projections, and the most influential parameters. Client-side only.
+// Forecast page: Arps decline (all three families, engineer picks the line)
+// vs multivariate regression, 7/30-day BOPD projections, and the most
+// influential parameters. Client-side only.
 
 import { useMemo } from 'react';
+import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from 'motion/react';
 import { CHART_COLORS, TrendChart, type TrendPoint } from '../components/charts/TrendChart';
 import { PageHeader } from '../components/PageHeader';
 import { WellSwitch } from '../components/WellSwitch';
+import { PageLegend } from '../components/PageLegend';
 import CountUp from '../components/reactbits/CountUp';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
-import { forecastArps } from '../lib/ml/arps';
+import { forecastArps, type ArpsFit, type ArpsKind } from '../lib/ml/arps';
 import { projectRegression } from '../lib/ml/train';
 import { dayIndex } from '../lib/ml/train';
+import type { ModelResult } from '../lib/ml/train';
 
 const PROJ_DAYS = 30;
+
+type ArpsMethod = 'auto' | ArpsKind;
+
+const ARPS_KINDS: ArpsKind[] = ['exponential', 'hyperbolic', 'harmonic'];
 
 export function ForecastPage() {
   const { snapshot, selectedWell, models, retraining } = useAppData();
   const { d, fmtNum, fmtDate } = useI18n();
   const reduce = useReducedMotion();
+  const [arpsMethod, setArpsMethod] = useState<ArpsMethod>('auto');
 
   const rows = useMemo(
     () =>
@@ -31,9 +40,16 @@ export function ForecastPage() {
   const model = selectedWell ? models[selectedWell.id] : undefined;
   const latest = rows[rows.length - 1] ?? null;
 
+  // The engineer picks the decline line; "auto" is the BIC recommendation.
+  const selectedFit: ModelResult<ArpsFit> | undefined = !model
+    ? undefined
+    : arpsMethod === 'auto'
+      ? model.arps
+      : model.arpsFits[arpsMethod];
+
   const arpsForecast = useMemo(
-    () => (model?.arps.ok ? forecastArps(model.arps.model, PROJ_DAYS, model.arpsStartT) : null),
-    [model],
+    () => (selectedFit?.ok ? forecastArps(selectedFit.model, PROJ_DAYS, model!.arpsStartT) : null),
+    [selectedFit, model],
   );
   const regForecast = useMemo(
     () => (model?.regression.ok && latest ? projectRegression(model, latest, PROJ_DAYS) : null),
@@ -84,12 +100,22 @@ export function ForecastPage() {
     );
   }
 
-  const arps = model.arps;
+  // The early return above guarantees `model` exists, so a fit is always set.
+  const arps: ModelResult<ArpsFit> = selectedFit ?? { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 };
   const reg = model.regression;
+
+  const arpsKindName = (m: ArpsFit): string =>
+    m.kind === 'exponential'
+      ? d.forecast.arps_exponential
+      : m.kind === 'harmonic'
+        ? d.forecast.arps_harmonic
+        : t(d.forecast.arps_hyperbolic, { b: m.b });
 
   return (
     <div className="space-y-4 rise-list">
       <PageHeader title={d.forecast.title} subtitle={d.forecast.subtitle} right={<WellSwitch />} />
+
+      <PageLegend page="forecast" />
 
       {/* Method comparison cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -100,16 +126,31 @@ export function ForecastPage() {
           className="panel p-4"
           aria-label={d.forecast.methodArps}
         >
-          <h2 className="text-sm font-bold">{d.forecast.methodArps}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">{d.forecast.methodArps}</h2>
+            {/* Which decline line to project with is the engineer's call. */}
+            <label className="flex items-center gap-1.5 text-xs">
+              <span className="font-semibold text-slate-500 dark:text-slate-400">{d.forecast.arpsMethodLabel}</span>
+              <select
+                className="input !w-auto !py-1 text-xs"
+                value={arpsMethod}
+                onChange={(e) => setArpsMethod(e.target.value as ArpsMethod)}
+                aria-label={d.forecast.arpsMethodLabel}
+              >
+                <option value="auto">{d.forecast.arps_auto}</option>
+                {ARPS_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {k === 'exponential' ? d.forecast.arps_exponential : k === 'harmonic' ? d.forecast.arps_harmonic : d.forecast.arps_hyperbolic.replace('{b}', '0<b<1')}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {arps.ok ? (
             <dl className="mt-2 space-y-1 text-sm">
               <div className="flex justify-between">
                 <dt className="text-slate-500 dark:text-slate-400">{d.forecast.arpsKind}</dt>
-                <dd className="font-semibold">
-                  {arps.model.kind === 'exponential'
-                    ? d.forecast.arps_exponential
-                    : t(d.forecast.arps_hyperbolic, { b: arps.model.b })}
-                </dd>
+                <dd className="font-semibold">{arpsKindName(arps.model)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-slate-500 dark:text-slate-400">{d.forecast.qi}</dt>
@@ -196,6 +237,77 @@ export function ForecastPage() {
         </motion.section>
       </div>
 
+      {/* All three Arps families, fitted; the engineer picks the line */}
+      <section className="panel p-4" aria-label={d.forecast.fitsTableTitle}>
+        <h2 className="text-sm font-bold">{d.forecast.fitsTableTitle}</h2>
+        <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{d.forecast.fitsHint}</p>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-sm">
+            <thead>
+              <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <th className="py-1.5">{d.forecast.arpsKind}</th>
+                <th className="py-1.5 text-right">{d.forecast.qi}</th>
+                <th className="py-1.5 text-right">{d.forecast.di}</th>
+                <th className="py-1.5 text-right">{d.forecast.r2}</th>
+                <th className="py-1.5 text-right">{d.forecast.pointsLabel}</th>
+                <th className="py-1.5 text-right" />
+              </tr>
+            </thead>
+            <tbody>
+              {ARPS_KINDS.map((k) => {
+                const fit = model.arpsFits[k];
+                const active = arpsMethod === k || (arpsMethod === 'auto' && model.arps.ok && model.arps.model.kind === k);
+                const recommended = model.arps.ok && model.arps.model.kind === k;
+                return (
+                  <tr key={k} className={`border-t border-slate-100 dark:border-slate-800 ${active ? 'bg-accent/5' : ''}`}>
+                    <td className="py-1.5 font-medium">
+                      {k === 'exponential' ? d.forecast.arps_exponential : k === 'harmonic' ? d.forecast.arps_harmonic : d.forecast.arps_hyperbolic.replace('{b}', '0<b<1')}
+                      {active && (
+                        <span className="ml-2 rounded-full border border-accent/50 bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent-strong dark:text-accent">
+                          {arpsMethod === 'auto' ? d.forecast.recommendedTag : d.forecast.selectedTag}
+                        </span>
+                      )}
+                      {active && arpsMethod !== 'auto' && recommended && (
+                        <span className="ml-1 text-[10px] text-slate-400">({d.forecast.recommendedTag})</span>
+                      )}
+                    </td>
+                    {fit.ok ? (
+                      <>
+                        <td className="num py-1.5 text-right">{fmtNum(fit.model.qi, 2)}</td>
+                        <td className="num py-1.5 text-right">{fmtNum(fit.model.di * 100, 3)}</td>
+                        <td className="num py-1.5 text-right">{fmtNum(fit.r2, 3)}</td>
+                        <td className="num py-1.5 text-right">{fit.n}</td>
+                        <td className="py-1.5 text-right">
+                          <button
+                            type="button"
+                            disabled={arpsMethod === k}
+                            onClick={() => setArpsMethod(k)}
+                            className={`min-h-[32px] rounded px-2.5 text-xs font-bold transition ${
+                              arpsMethod === k
+                                ? 'cursor-default bg-accent/15 text-accent-strong dark:text-accent'
+                                : 'border border-slate-300 text-slate-600 hover:border-accent hover:text-accent dark:border-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {d.forecast.useThisFit}
+                          </button>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="py-1.5 text-right text-slate-400" colSpan={4}>
+                          {d.forecast.insufficientFit}
+                        </td>
+                        <td className="py-1.5 text-right" />
+                      </>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       {/* Projection chart */}
       <section className="panel p-4" aria-label={d.forecast.projChart}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -208,7 +320,7 @@ export function ForecastPage() {
           points={chartPoints}
           series={[
             { key: 'actual', label: d.forecast.chartActual, color: CHART_COLORS.wc },
-            { key: 'arps', label: d.forecast.chartArps, color: CHART_COLORS.arps },
+            { key: 'arps', label: `${d.forecast.chartArps} · ${arps.ok ? arpsKindName(arps.model) : d.forecast.chartArps}`, color: CHART_COLORS.arps },
             { key: 'regression', label: d.forecast.chartRegression, color: CHART_COLORS.regression },
           ]}
           height={260}

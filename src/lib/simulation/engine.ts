@@ -158,7 +158,7 @@ export function defaultValues(method: MethodDef, ctx: WellContext): Record<Input
 }
 
 // Range of one model feature over the well's history (0 = online hours,
-// 1 = ESP Hz or SRP strokes per minute).
+// 1 = ESP Hz or SSP strokes per minute).
 export function historicalRange(
   rows: DailyRecord[],
   featureIndex: 0 | 1,

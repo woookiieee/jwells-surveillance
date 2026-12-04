@@ -5,19 +5,21 @@ import { motion } from 'motion/react';
 import { useReducedMotion } from 'motion/react';
 import { useState } from 'react';
 import type { DailyRecord, Well } from '../lib/types';
-import { grossFluid, pipDeltaPsi, submergenceM } from '../lib/calc/production';
+import { grossFluid, pipDeltaPsi, submergenceM, pipDisplayPsi, fmtPsi, lastKnownPip } from '../lib/calc/production';
 import { useI18n } from '../lib/i18n';
 
 interface ControlLoopProps {
   well: Well;
   latest: DailyRecord | null;
+  /** Full ascending history of this well: enables the "last measured PIP". */
+  rows?: DailyRecord[];
 }
 
 interface Node {
   key: string;
   titleKey: 'nodeHz' | 'nodeIntake' | 'nodeDp' | 'nodeFlow';
   descKey: 'nodeHzDesc' | 'nodeIntakeDesc' | 'nodeDpDesc' | 'nodeFlowDesc';
-  values: (r: DailyRecord | null, w: Well) => { label: string; value: string }[];
+  values: (r: DailyRecord | null, w: Well, rows?: DailyRecord[]) => { label: string; value: string }[];
 }
 
 const NODES: Node[] = [
@@ -25,19 +27,45 @@ const NODES: Node[] = [
     key: 'hz',
     titleKey: 'nodeHz',
     descKey: 'nodeHzDesc',
-    values: (r, w) =>
-      w.lift_type === 'esp'
-        ? [{ label: 'Hz', value: r?.esp_hz?.toFixed(0) ?? '—' }, { label: 'mode', value: r?.op_mode ?? '—' }]
-        : [{ label: 'SPM', value: r?.spm?.toFixed(1) ?? '—' }, { label: 'mode', value: r?.op_mode ?? '—' }],
+    values: (r, w) => {
+      if (w.lift_type === 'esp') {
+        return [{ label: 'Hz', value: r?.esp_hz?.toFixed(0) ?? '—' }, { label: 'mode', value: r?.op_mode ?? '—' }];
+      }
+      if (w.lift_type === 'ssp') {
+        // Site SSP runs on a VSD: report Hz (SPM only on legacy rod pumps).
+        const hz = r?.esp_hz;
+        const label = hz !== null && hz !== undefined ? 'Hz' : 'SPM';
+        const value = hz !== null && hz !== undefined ? hz.toFixed(0) : r?.spm?.toFixed(1) ?? '—';
+        return [{ label, value }, { label: 'mode', value: r?.op_mode ?? '—' }];
+      }
+      // Natural flow: the throttle is the wellhead, not a pump.
+      return [{ label: 'THP', value: fmtPsi(r?.thp_psi) }, { label: 'mode', value: r?.op_mode ?? '—' }];
+    },
   },
   {
     key: 'intake',
     titleKey: 'nodeIntake',
     descKey: 'nodeIntakeDesc',
-    values: (r, w) => {
+    values: (r, w, rows) => {
       const sub = r ? submergenceM(w.pump_depth_m, r.wfl_m) : null;
+      // Measured PIP on this day -> sonolog hydrostatic estimate (tagged) ->
+      // last measured PIP with its date. Never mirrors THP (that is what made
+      // PIP read as 0 on shut-in days).
+      const pip = r
+        ? pipDisplayPsi(r.pip_avg_psi, w.pump_depth_m, r.wfl_m, w.fluid_gradient_psi_per_m)
+        : { value: null, estimated: false };
+      const lk = pip.value === null && rows ? lastKnownPip(rows) : null;
+      const value =
+        pip.value !== null
+          ? fmtPsi(pip.value) + (pip.estimated ? ' (est)' : '')
+          : lk
+            ? `${fmtPsi(lk.value)} (${lk.date.slice(5)})`
+            : '—';
       return [
-        { label: 'PIP', value: r?.pip_avg_psi?.toFixed(0) ?? r?.thp_psi.toFixed(0) ?? '—' },
+        {
+          label: pip.estimated ? 'PIP est' : lk ? 'PIP last' : 'PIP',
+          value,
+        },
         { label: 'WFL', value: r?.wfl_m?.toFixed(0) ? `${r.wfl_m.toFixed(0)} m` : '—' },
         { label: 'sub', value: sub !== null ? `${sub.toFixed(0)} m` : '—' },
       ];
@@ -69,7 +97,7 @@ const NODES: Node[] = [
   },
 ];
 
-export function ControlLoop({ well, latest }: ControlLoopProps) {
+export function ControlLoop({ well, latest, rows }: ControlLoopProps) {
   const { d } = useI18n();
   const reduce = useReducedMotion();
   const [openKey, setOpenKey] = useState<string | null>('hz');
@@ -94,7 +122,7 @@ export function ControlLoop({ well, latest }: ControlLoopProps) {
               >
                 <div className="text-xs font-semibold">{d.analysis[n.titleKey]}</div>
                 <div className="mt-1 flex gap-2">
-                  {n.values(latest, well).map((v) => (
+                  {n.values(latest, well, rows).map((v) => (
                     <span key={v.label} className="num text-[11px] text-slate-500 dark:text-slate-400">
                       {v.label} <span className="font-bold text-slate-800 dark:text-slate-100">{v.value}</span>
                     </span>

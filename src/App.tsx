@@ -159,22 +159,17 @@ export default function App() {
           {loading && !snapshot ? (
             <SkeletonPage label={d.states.loading} />
           ) : (
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={page}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-              >
-                {page === 'dashboard' && <DashboardPage onNavigate={(p) => setPage(p as Page)} />}
-                {page === 'entry' && <DataEntryPage />}
-                {page === 'analysis' && <AnalysisPage />}
-                {page === 'forecast' && <ForecastPage />}
-                {page === 'simulation' && <SimulationPage />}
-                {page === 'backup' && <BackupPage />}
-              </motion.div>
-            </AnimatePresence>
+            /* Plain CSS entry (no rAF): page switches never freeze on
+               throttled/background tabs — AnimatePresence wait-mode exit
+               animations stalled there and blocked navigation entirely. */
+            <div key={page} className="page-enter">
+              {page === 'dashboard' && <DashboardPage onNavigate={(p) => setPage(p as Page)} />}
+              {page === 'entry' && <DataEntryPage />}
+              {page === 'analysis' && <AnalysisPage />}
+              {page === 'forecast' && <ForecastPage />}
+              {page === 'simulation' && <SimulationPage />}
+              {page === 'backup' && <BackupPage />}
+            </div>
           )}
         </main>
 

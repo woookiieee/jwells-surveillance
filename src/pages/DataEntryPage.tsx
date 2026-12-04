@@ -3,15 +3,17 @@
 // calculations, and Quick Paste import from a pasted daily report text.
 
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type {
   DailyRecord,
   EquipmentKey,
   FacilityKey,
   GaugeParam,
+  GaugeReading,
   LiftType,
   PowerSource,
   PressureClass,
+  PressureReadings,
   StockTank,
   Weather,
   Well,
@@ -50,22 +52,30 @@ import { DepthSection, EquipmentIcon, LiftSchematic } from '../components/ui/Sch
 import { HelpHint } from '../components/ui/Tooltip';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/PageHeader';
+import { PageLegend } from '../components/PageLegend';
 import { parseReportText, SAMPLE_REPORT, type ParsedReport } from '../lib/parse/reportParser';
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
 // Pump-specific inputs follow the well's lift type, as on a fresh record.
+// PIP is never prefilled with 0: it stays "not measured" until the report
+// carries a value or the sonolog estimate is applied.
 function liftDefaults(
   lift: LiftType | undefined,
 ): Pick<DailyRecord, 'pip_avg_psi' | 'pip_last_psi' | 'esp_hz' | 'spm' | 'stroke_length_m'> {
   return {
-    pip_avg_psi: lift === 'esp' ? 0 : null,
-    pip_last_psi: lift === 'esp' ? 0 : null,
+    pip_avg_psi: null,
+    pip_last_psi: null,
     esp_hz: lift === 'esp' ? 50 : null,
-    spm: lift === 'srp' ? 7 : null,
-    stroke_length_m: lift === 'srp' ? 1.5 : null,
+    spm: lift === 'ssp' ? 7 : null,
+    stroke_length_m: lift === 'ssp' ? 1.5 : null,
   };
 }
+
+const round2 = (v: number): number => Math.round(v * 100) / 100;
+
+const readingsAvg = (list: GaugeReading[]): number | null =>
+  list.length ? round2(list.reduce((a, r) => a + r.value, 0) / list.length) : null;
 
 function emptyRecord(well: Well | null): DailyRecord {
   return {
@@ -118,15 +128,29 @@ const titleCls = 'mb-3 text-sm font-bold uppercase tracking-wide text-accent-str
 
 export function DataEntryPage() {
   const { selectedWell, setSelectedWellId, wells, saveDaily, saveWell, snapshot, pushToast } = useAppData();
-  const { d, fmtNum } = useI18n();
+  const { d, t, fmtNum, fmtDate } = useI18n();
   const [record, setRecord] = useState<DailyRecord>(() => emptyRecord(selectedWell));
+  const [readings, setReadings] = useState<PressureReadings>({});
   const [kbe, setKbe] = useState({ opening_stock: 0, oil_production: 0, crude_transfer: 0 });
   const [tanks, setTanks] = useState<Tanks>(() => ({ mos: emptyTank(), cpa: emptyTank() }));
   const [pasteOpen, setPasteOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Same-day reports are EDITED, never duplicated: when the (well, date) pair
+  // already has a stored record, the form loads it and saving upserts it.
+  const loadedKeyRef = useRef('');
   useEffect(() => {
-    if (selectedWell && record.well_id !== selectedWell.id) {
+    if (!selectedWell || !snapshot) return;
+    const key = `${selectedWell.id}|${record.date}`;
+    if (loadedKeyRef.current === key) return;
+    loadedKeyRef.current = key;
+    const existing = snapshot.daily.find(
+      (r) => r.well_id === selectedWell.id && r.date === record.date,
+    );
+    if (existing) {
+      setRecord({ ...existing });
+      setReadings(existing.pressure_readings ?? {});
+    } else {
       setRecord((r) => ({
         ...emptyRecord(selectedWell),
         date: r.date,
@@ -135,8 +159,11 @@ export function DataEntryPage() {
         ambient_temp_c: r.ambient_temp_c,
         weather: r.weather,
       }));
+      setReadings({});
     }
-  }, [selectedWell, record.well_id]);
+    // Only reload when the (well, date) pair changes; typing must not clobber.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedWell, record.date, snapshot]);
 
   const set = <K extends keyof DailyRecord>(key: K, value: DailyRecord[K]) =>
     setRecord((r) => ({ ...r, [key]: value }));
@@ -222,6 +249,37 @@ export function DataEntryPage() {
     if (match) selectWell(match);
   };
 
+  // Per-reading list for one gauge param: several Psi readings per day, the
+  // daily record stores the average.
+  const addReading = (param: GaugeParam) => {
+    setReadings((cur) => {
+      const list = cur[param] ?? [];
+      const lastVal = list.length
+        ? list[list.length - 1].value
+        : param === 'pip'
+          ? record.pip_avg_psi
+          : (record[`${param}_psi` as keyof DailyRecord] as number | null) ?? 0;
+      return { ...cur, [param]: [...list, { time: record.hour, value: lastVal }] };
+    });
+  };
+  const updateReading = (param: GaugeParam, idx: number, time: string, value: number) =>
+    setReadings((cur) => ({
+      ...cur,
+      [param]: (cur[param] ?? []).map((r, i) => (i === idx ? { time, value } : r)),
+    }));
+  const removeReading = (param: GaugeParam, idx: number) =>
+    setReadings((cur) => ({ ...cur, [param]: (cur[param] ?? []).filter((_, i) => i !== idx) }));
+  const clearReadingList = (param: GaugeParam) =>
+    setReadings((cur) => ({ ...cur, [param]: [] }));
+
+  const editingExisting = useMemo(
+    () =>
+      snapshot?.daily.some(
+        (r) => r.well_id === selectedWell?.id && r.date === record.date,
+      ) ?? false,
+    [snapshot, selectedWell, record.date],
+  );
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedWell || record.bopd < 0 || record.bwpd < 0) {
@@ -229,12 +287,27 @@ export function DataEntryPage() {
       return;
     }
     setSaving(true);
-    const prodTotal = record.bopd + record.bwpd === 0 ? kbe.oil_production : record.bopd;
+    // Collapse the day's readings into averages: the stored record keeps the
+    // daily average, the reading list is preserved for the record's history.
+    const effRecord: DailyRecord = { ...record, well_id: selectedWell.id };
+    (['thp', 'cp', 'pdp', 'flowline'] as const).forEach((p) => {
+      const avg = readingsAvg(readings[p] ?? []);
+      if (avg !== null) (effRecord as unknown as Record<string, unknown>)[`${p}_psi`] = avg;
+    });
+    const pipList = readings.pip ?? [];
+    if (pipList.length > 0) {
+      effRecord.pip_avg_psi = readingsAvg(pipList);
+      effRecord.pip_last_psi = pipList[pipList.length - 1].value;
+    }
+    effRecord.pressure_readings = Object.fromEntries(
+      Object.entries(readings).filter(([, l]) => (l?.length ?? 0) > 0),
+    );
+    const prodTotal = effRecord.bopd + effRecord.bwpd === 0 ? kbe.oil_production : effRecord.bopd;
     const mos = tanks.mos;
     const cpa = tanks.cpa;
     const cpaFilled = Boolean(cpa.opening_stock || cpa.prod_receipt || cpa.lifting_crude);
     const ok = await saveDaily(
-      { ...record, well_id: selectedWell.id },
+      effRecord,
       kbe.opening_stock || kbe.oil_production || kbe.crude_transfer
         ? { date: record.date, ...kbe, oil_production: kbe.oil_production || prodTotal }
         : null,
@@ -253,12 +326,10 @@ export function DataEntryPage() {
     );
     setSaving(false);
     if (ok) {
-      setRecord(emptyRecord(selectedWell));
-      setKbe({ opening_stock: kbeClosing, oil_production: 0, crude_transfer: 0 });
-      setTanks({
-        mos: { ...emptyTank(), opening_stock: closingStockMos(mos) },
-        cpa: { ...emptyTank(), opening_stock: closingStockMos(cpa) },
-      });
+      // Stay on the saved report (edit mode) instead of wiping the form: the
+      // same day is edited further, never duplicated.
+      setRecord({ ...effRecord });
+      loadedKeyRef.current = `${selectedWell.id}|${record.date}`;
     }
   };
 
@@ -272,6 +343,24 @@ export function DataEntryPage() {
           </button>
         }
       />
+
+      {/* Same-day reports are edited, never duplicated (feedback: no double data). */}
+      {selectedWell && (
+        <p
+          role="status"
+          className={`rounded border px-3 py-2 text-xs ${
+            editingExisting
+              ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+          }`}
+        >
+          {editingExisting
+            ? t(d.form.editExisting, { date: fmtDate(record.date), well: selectedWell.id })
+            : t(d.form.newReport, { date: fmtDate(record.date), well: selectedWell.id })}
+        </p>
+      )}
+
+      <PageLegend page="entry" />
 
       {/* Well selector + depth + lift + equipment */}
       <div className={sectionCls}>
@@ -489,10 +578,12 @@ export function DataEntryPage() {
             // switched off and are switched on explicitly.
             const optional = param !== 'thp' && param !== 'cp';
             const active = value !== null;
+            const list = readings[param] ?? [];
+            const listAvg = readingsAvg(list);
             return (
               <div key={param} className="rounded border border-slate-200 p-3 dark:border-slate-800">
                 <div className="mb-2 flex items-center gap-2">
-                  <GaugeIcon cls={cls} psi={value ?? undefined} size={30} />
+                  <GaugeIcon cls={cls} psi={(listAvg ?? value) ?? undefined} size={30} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1 text-xs font-semibold">
                       <span className="truncate">{label}</span>
@@ -521,17 +612,112 @@ export function DataEntryPage() {
                     ))}
                   </select>
                 </div>
+                {/* Small "+" sits right under the pressure-class dropdown (user
+                    feedback): log another Psi reading; the day stores the average. */}
+                <div className="mb-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => addReading(param)}
+                    aria-label={`${d.form.addReading} - ${label}`}
+                    title={d.form.readingsHint}
+                    className="flex h-6 items-center gap-0.5 rounded-full border border-accent/60 px-2 text-[11px] font-bold leading-none text-accent-strong transition hover:bg-accent/15 dark:text-accent"
+                  >
+                    <span aria-hidden="true">+</span>
+                    <span className="font-semibold">{d.form.addReadingShort}</span>
+                  </button>
+                </div>
+                {list.length > 0 && (
+                  <div className="mb-2 rounded border border-accent/40 bg-accent/5 p-2">
+                    <p className="mb-1 text-[11px] font-bold text-accent-strong dark:text-accent">
+                      {t(d.form.readingsTitle, { n: list.length })}
+                    </p>
+                    <ul className="space-y-1">
+                      {list.map((rd, i) => (
+                        <li key={i} className="flex items-center gap-1.5">
+                          <input
+                            type="time"
+                            className="input num !w-[5.2rem] !px-1.5 !py-1 text-[11px]"
+                            value={rd.time}
+                            aria-label={`${label} · ${d.form.hour} ${i + 1}`}
+                            onChange={(e) => updateReading(param, i, e.target.value, rd.value)}
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            className="input num !w-20 !px-1.5 !py-1 text-[11px]"
+                            value={rd.value}
+                            aria-label={`${label} Psi ${i + 1}`}
+                            onChange={(e) => updateReading(param, i, rd.time, e.target.value === '' ? 0 : Number(e.target.value))}
+                          />
+                          <span className="text-[10px] text-slate-400">{d.common.psi}</span>
+                          <button
+                            type="button"
+                            className="ml-auto min-h-[28px] px-1 text-xs text-slate-400 hover:text-red-500"
+                            aria-label={`${d.common.delete} ${label} ${i + 1}`}
+                            onClick={() => removeReading(param, i)}
+                          >
+                            ✕
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      {t(d.form.readingAvg, { n: list.length })}:{' '}
+                      <span className="num">{fmtNum(listAvg ?? 0, 2)} {d.common.psi}</span>
+                    </p>
+                    <button
+                      type="button"
+                      className="mt-1 text-[11px] text-slate-500 underline-offset-2 hover:text-accent hover:underline dark:text-slate-400"
+                      onClick={() => clearReadingList(param)}
+                    >
+                      {d.form.clearReadings}
+                    </button>
+                  </div>
+                )}
                 {isPip ? (
                   <div className="grid grid-cols-2 gap-2">
-                    <NumberField id="f-pip-avg" label={d.pressure.pip_avg} tooltip={d.pressure.pip_avgTooltip}
-                      value={record.pip_avg_psi} onChange={(v) => set('pip_avg_psi', v)} step="1" />
-                    <NumberField id="f-pip-last" label={d.pressure.pip_last} tooltip={d.pressure.pip_lastTooltip}
-                      value={record.pip_last_psi} onChange={(v) => set('pip_last_psi', v)} step="1" />
+                    {list.length > 0 ? (
+                      <>
+                        <ReadOnly label={d.pressure.pip_avg} tooltip={d.pressure.pip_avgTooltip}
+                          value={`${fmtNum(record.pip_avg_psi ?? listAvg ?? 0, 2)} ${d.common.psi}`} />
+                        <ReadOnly label={d.pressure.pip_last} tooltip={d.pressure.pip_lastTooltip}
+                          value={`${fmtNum(record.pip_last_psi ?? list[list.length - 1].value, 2)} ${d.common.psi}`} />
+                      </>
+                    ) : (
+                      <>
+                        <NumberFieldNull id="f-pip-avg" label={d.pressure.pip_avg} tooltip={d.pressure.pip_avgTooltip}
+                          value={record.pip_avg_psi} onChange={(v) => set('pip_avg_psi', v)} step="0.1" />
+                        <NumberFieldNull id="f-pip-last" label={d.pressure.pip_last} tooltip={d.pressure.pip_lastTooltip}
+                          value={record.pip_last_psi} onChange={(v) => set('pip_last_psi', v)} step="0.1" />
+                      </>
+                    )}
                     <div className="col-span-2">
                       <ReadOnly label={d.pressure.pipDelta} tooltip={d.computed.pipDelta}
                         value={pipDelta !== null ? `${pipDelta >= 0 ? '+' : ''}${fmtNum(pipDelta, 1)} Psi` : d.common.na} />
                     </div>
+                    {/* PIP must never sit at a fake 0: offer the sonolog estimate */}
+                    {hydro !== null && hydro > 0 && (
+                      <button
+                        type="button"
+                        className="col-span-2 rounded border border-dashed border-accent/60 px-2 py-1.5 text-left text-[11px] text-accent-strong transition hover:bg-accent/10 dark:text-accent"
+                        title={d.form.pipEstHelp}
+                        onClick={() => {
+                          set('pip_avg_psi', round2(hydro));
+                          if (record.pip_last_psi === null) set('pip_last_psi', round2(hydro));
+                        }}
+                      >
+                        {t(d.form.useSonologEstimate, { v: fmtNum(hydro, 1) })}
+                      </button>
+                    )}
+                    {record.pip_avg_psi === null && list.length === 0 && (
+                      <p className="col-span-2 text-[11px] text-slate-500 dark:text-slate-400">{d.form.pipNaHint}</p>
+                    )}
                   </div>
+                ) : list.length > 0 ? (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {t(d.form.readingAvg, { n: list.length })}: <span className="num font-bold">{fmtNum(listAvg ?? 0, 2)} {d.common.psi}</span>
+                  </p>
                 ) : active ? (
                   <GaugeInput
                     id={`f-${param}`}
@@ -558,16 +744,12 @@ export function DataEntryPage() {
           })}
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {selectedWell?.lift_type === 'esp' && (
+          {(selectedWell?.lift_type === 'esp' || selectedWell?.lift_type === 'ssp') && (
             <div>
-              <p className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">{d.form.liftInputsEsp}</p>
+              <p className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">
+                {selectedWell.lift_type === 'esp' ? d.form.liftInputsEsp : d.form.liftInputsSsp}
+              </p>
               <NumberField id="f-hz" label={d.form.espHz} tooltip={d.form.espHzTooltip} value={record.esp_hz ?? 0} onChange={(v) => set('esp_hz', v)} step="0.5" />
-            </div>
-          )}
-          {selectedWell?.lift_type === 'srp' && (
-            <div className="grid grid-cols-2 gap-3">
-              <NumberField id="f-spm" label={d.form.spm} tooltip={d.form.spmTooltip} value={record.spm ?? 0} onChange={(v) => set('spm', v)} step="0.1" />
-              <NumberField id="f-stroke" label={d.form.strokeLength} tooltip={d.form.strokeLengthTooltip} value={record.stroke_length_m ?? 0} onChange={(v) => set('stroke_length_m', v)} step="0.05" />
             </div>
           )}
           <div>
@@ -590,8 +772,8 @@ export function DataEntryPage() {
       <div className={sectionCls}>
         <h2 className={titleCls}>{d.form.sonologTitle}</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <NumberField id="f-sfl" label={d.form.sfl} tooltip={d.form.sflTooltip} value={record.sfl_m ?? 0} onChange={(v) => set('sfl_m', v)} step="1" />
-          <NumberField id="f-wfl" label={d.form.wfl} tooltip={d.form.wflTooltip} value={record.wfl_m ?? 0} onChange={(v) => set('wfl_m', v)} step="1" />
+          <NumberFieldNull id="f-sfl" label={d.form.sfl} tooltip={d.form.sflTooltip} value={record.sfl_m} onChange={(v) => set('sfl_m', v)} step="1" />
+          <NumberFieldNull id="f-wfl" label={d.form.wfl} tooltip={d.form.wflTooltip} value={record.wfl_m} onChange={(v) => set('wfl_m', v)} step="1" />
           <ReadOnly label={d.form.submergence} tooltip={d.computed.submergence} value={submergence !== null ? `${fmtNum(submergence, 0)} m` : d.common.na} />
           <ReadOnly label={d.form.hydro} tooltip={d.computed.hydro} value={hydro !== null ? `${fmtNum(hydro, 1)} Psi` : d.common.na} />
         </div>
@@ -625,9 +807,12 @@ export function DataEntryPage() {
         ))}
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] text-slate-400">{d.form.readingsHint}</p>
         <button type="submit" className="btn-primary min-w-[180px]" disabled={saving || !selectedWell}>
-          {saving ? d.common.saving : d.common.save}
+          {saving
+            ? editingExisting ? d.form.updating : d.common.saving
+            : editingExisting ? d.form.update : d.common.save}
         </button>
       </div>
 
@@ -638,6 +823,20 @@ export function DataEntryPage() {
           // Switch well first (it resets the record), then overlay parsed values.
           onWellParsed(parsed.wellHint);
           applyParsed(parsed, setRecord, setKbe, setTanks);
+          // Keep the loader from clobbering pasted values with stored ones.
+          const parsedWell = parsed.wellHint ? wells.find((w) => w.id === parsed.wellHint?.toUpperCase()) : undefined;
+          const targetWell = parsedWell?.id ?? selectedWell?.id ?? '';
+          loadedKeyRef.current = `${targetWell}|${parsed.date ?? record.date}`;
+          // Pasted direct values replace per-reading lists for those gauges.
+          const pd = parsed.daily;
+          setReadings((cur) => ({
+            ...cur,
+            ...(pd.thp_psi !== undefined ? { thp: [] } : {}),
+            ...(pd.cp_psi !== undefined ? { cp: [] } : {}),
+            ...(pd.pip_avg_psi !== undefined ? { pip: [] } : {}),
+            ...(pd.pdp_psi !== undefined ? { pdp: [] } : {}),
+            ...(pd.flowline_psi !== undefined ? { flowline: [] } : {}),
+          }));
           setPasteOpen(false);
         }}
       />
@@ -744,6 +943,38 @@ function ReadOnly({ label, value, tooltip }: { label: string; value: string; too
         {tooltip && <HelpHint content={tooltip} />}
       </span>
       <p className="input num border-dashed bg-slate-50 font-bold dark:bg-slate-800/60">{value}</p>
+    </div>
+  );
+}
+
+// Nullable numeric field: clearing the input stores "not measured" (null),
+// never a fake 0 (the old blank-to-0 coercion is what helped PIP read 0).
+function NumberFieldNull({
+  id, label, tooltip, value, onChange, step = '1', unit,
+}: {
+  id: string;
+  label: string;
+  tooltip: string;
+  value: number | null;
+  onChange: (v: number | null) => void;
+  step?: string;
+  unit?: string;
+}) {
+  return (
+    <div>
+      <label className="field-label" htmlFor={id}>
+        {label} {unit && <span className="font-normal normal-case text-slate-400">({unit})</span>}
+        {tooltip && <HelpHint content={tooltip} />}
+      </label>
+      <input
+        id={id}
+        type="number"
+        step={step}
+        className="input num"
+        value={value ?? ''}
+        placeholder="—"
+        onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
+      />
     </div>
   );
 }

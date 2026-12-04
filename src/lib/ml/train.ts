@@ -4,7 +4,7 @@
 
 import type { DailyRecord } from '../types';
 import { WEATHER_INTENSITY } from '../wells';
-import { fitArpsDecline, type ArpsFit } from './arps';
+import { fitArpsDecline, fitArpsFamily, type ArpsFit } from './arps';
 import { fitWeightedRegression, predict, type RegressionFit } from './regression';
 import { pearson } from './stats';
 
@@ -14,8 +14,14 @@ export type ModelResult<T> =
 
 export interface WellModels {
   wellId: string;
-  arps: ModelResult<ArpsFit>;
+  arps: ModelResult<ArpsFit>; // auto (BIC) pick, used for dashboard previews
   arpsStartT: number; // last day index of the fitted window (projection offset)
+  // All three Arps families fitted explicitly; the engineer picks the line.
+  arpsFits: {
+    exponential: ModelResult<ArpsFit>;
+    hyperbolic: ModelResult<ArpsFit>;
+    harmonic: ModelResult<ArpsFit>;
+  };
   regression: ModelResult<RegressionFit>;
   correlations: { hours: number; hz: number; pip: number; weather: number; thp: number };
   trainedAt: string;
@@ -34,7 +40,7 @@ export function dayIndex(dateIso: string, originIso: string): number {
   return Math.round((a - b) / 86400000);
 }
 
-// Feature vector of one daily record: [online hours, ESP Hz or SRP strokes
+// Feature vector of one daily record: [online hours, ESP Hz or SSP strokes
 // per minute, intake pressure (or THP when unmeasured), weather intensity].
 // Exported so the what-if simulation asks the model questions in the same
 // feature space the model was trained on.
@@ -64,6 +70,11 @@ export function trainWell(
       wellId,
       arps: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
       arpsStartT: 0,
+      arpsFits: {
+        exponential: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
+        hyperbolic: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
+        harmonic: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
+      },
       regression: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
       correlations: { hours: 0, hz: 0, pip: 0, weather: 0, thp: 0 },
       trainedAt,
@@ -81,6 +92,7 @@ export function trainWell(
   const qs = window.map((r) => r.bopd);
   const arps = fitArpsDecline(ts, qs);
   const arpsStartT = ts.length > 0 ? ts[ts.length - 1] : 0;
+  const arpsFits = fitArpsFamily(ts, qs);
 
   // --- Weighted regression with recency weights w = 0.99^(age in days) ---
   const lastDate = sorted[sorted.length - 1].date;
@@ -95,6 +107,7 @@ export function trainWell(
     wellId,
     arps,
     arpsStartT,
+    arpsFits,
     regression,
     correlations: {
       hours: pearson(col((r) => r.online_hours), target),

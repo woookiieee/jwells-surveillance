@@ -7,6 +7,7 @@ import { exportReportXlsx } from '../lib/export/exporters';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
 import { isSupabaseConfigured } from '../lib/supabase/client';
+import { PageLegend } from '../components/PageLegend';
 
 export function BackupPage() {
   const { snapshot, alertsFor, autoDownloadBackup, setAutoDownloadBackup, exportJson, pushToast, wells } = useAppData();
@@ -47,6 +48,8 @@ export function BackupPage() {
         <h1 className="text-lg font-extrabold">{d.backup.title}</h1>
         <p className="text-xs text-slate-500 dark:text-slate-400">{d.backup.subtitle}</p>
       </div>
+
+      <PageLegend page="backup" />
 
       <section className="panel p-4">
         <div className="flex flex-wrap gap-2">

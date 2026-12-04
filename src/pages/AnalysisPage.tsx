@@ -5,10 +5,11 @@ import { useMemo } from 'react';
 import { ControlLoop } from '../components/ControlLoop';
 import { PageHeader } from '../components/PageHeader';
 import { WellSwitch } from '../components/WellSwitch';
+import { PageLegend } from '../components/PageLegend';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
-import { deltaVsPrevious, waterCut } from '../lib/calc/production';
+import { deltaVsPrevious, waterCut, pipDisplayPsi, lastKnownPip } from '../lib/calc/production';
 import { anomalyBuildingMetrics } from '../lib/alerts/rules';
 
 export function AnalysisPage() {
@@ -38,14 +39,41 @@ export function AnalysisPage() {
         delta: prevV !== null ? `${dl.abs >= 0 ? '+' : ''}${fmtNum(dl.abs, 2)}${dl.pct !== null ? ` (${dl.pct >= 0 ? '+' : ''}${fmtNum(dl.pct, 1)}%)` : ''}` : '—',
       };
     };
+    // PIP: measured average, else the sonolog estimate (tagged), else the
+    // last measured value with its date — never a fake 0 or blank confusion.
+    const pipLatest =
+      selectedWell
+        ? pipDisplayPsi(latest.pip_avg_psi, selectedWell.pump_depth_m, latest.wfl_m, selectedWell.fluid_gradient_psi_per_m)
+        : null;
+    const pipPrev =
+      selectedWell && prev
+        ? pipDisplayPsi(prev.pip_avg_psi, selectedWell.pump_depth_m, prev.wfl_m, selectedWell.fluid_gradient_psi_per_m)
+        : null;
+    const pipLK = pipLatest?.value === null ? lastKnownPip(rows) : null;
+    const pipCell = (v: { value: number | null } | null, lk: { value: number; date: string } | null): string => {
+      if (v && v.value !== null) return fmtNum(v.value, 2);
+      if (lk) return `${fmtNum(lk.value, 2)} · ${fmtDate(lk.date)}`;
+      return d.common.na;
+    };
     return [
       mk('BOPD', latest.bopd, prev?.bopd ?? null),
       mk('Water Cut (%)', waterCut(latest.bopd, latest.bwpd), prev ? waterCut(prev.bopd, prev.bwpd) : null),
       mk('THP (Psi)', latest.thp_psi, prev?.thp_psi ?? null),
       mk('CP (Psi)', latest.cp_psi, prev?.cp_psi ?? null),
-      mk('PIP (Psi)', latest.pip_avg_psi ?? latest.thp_psi, prev ? prev.pip_avg_psi ?? prev.thp_psi : null),
+      {
+        label: `PIP (Psi)${pipLatest?.estimated ? ' · est' : ''}`,
+        latest: pipCell(pipLatest, pipLK),
+        prev: pipCell(pipPrev, null),
+        delta:
+          pipLatest?.value != null && pipPrev?.value != null
+            ? (() => {
+                const dl = deltaVsPrevious(pipLatest.value, pipPrev.value);
+                return `${dl.abs >= 0 ? '+' : ''}${fmtNum(dl.abs, 2)}${dl.pct !== null ? ` (${dl.pct >= 0 ? '+' : ''}${fmtNum(dl.pct, 1)}%)` : ''}`;
+              })()
+            : '—',
+      },
     ];
-  }, [latest, prev, d, fmtNum]);
+  }, [latest, prev, rows, selectedWell, d, fmtNum, fmtDate]);
 
   if (!latest) {
     return <div className="panel p-8 text-center text-sm text-slate-500 dark:text-slate-400">{d.dashboard.emptyData}</div>;
@@ -58,6 +86,8 @@ export function AnalysisPage() {
         subtitle={latest ? `${fmtDate(latest.date)} · ${latest.hour} · ${selectedWell?.id}` : undefined}
         right={<WellSwitch />}
       />
+
+      <PageLegend page="analysis" />
 
       <section className="panel p-4" aria-label={d.dashboard.deltasTitle}>
         <h2 className="text-sm font-bold">{d.dashboard.deltasTitle}</h2>
@@ -87,7 +117,7 @@ export function AnalysisPage() {
       <section className="panel p-4" aria-label={d.analysis.controlLoop}>
         <h2 className="text-sm font-bold">{d.analysis.controlLoop}</h2>
         <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">{d.analysis.controlLoopDesc}</p>
-        <ControlLoop well={selectedWell!} latest={latest} />
+        <ControlLoop well={selectedWell!} latest={latest} rows={rows} />
       </section>
 
       <section className="panel p-4" aria-label={d.analysis.rulesTitle}>

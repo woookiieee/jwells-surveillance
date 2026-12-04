@@ -1,6 +1,10 @@
 // Modal with motion micro-transition, focus trap, Esc to close.
+// Rendered through a portal to <body> at z-[90]: animated page sections
+// create stacking contexts that would otherwise paint OVER the fixed modal
+// (user feedback: "opsi tambah sumur masih di belakang").
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
 
 interface ModalProps {
@@ -46,11 +50,11 @@ export function Modal({ open, onClose, title, children, wide = false }: ModalPro
     };
   }, [open, onClose]);
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-16"
+          className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-16"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -64,7 +68,7 @@ export function Modal({ open, onClose, title, children, wide = false }: ModalPro
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className={`panel my-4 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} p-4`}
+            className={`panel my-4 w-full ${wide ? 'max-w-3xl' : 'max-w-lg'} p-4 shadow-2xl`}
             initial={false}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
@@ -80,6 +84,7 @@ export function Modal({ open, onClose, title, children, wide = false }: ModalPro
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

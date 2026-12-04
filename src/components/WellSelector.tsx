@@ -82,7 +82,7 @@ export function WellSelector() {
   );
 }
 
-function AddWellModal({
+export function AddWellModal({
   open,
   onClose,
   onSave,

@@ -7,6 +7,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { PageHeader } from '../components/PageHeader';
 import { WellSwitch } from '../components/WellSwitch';
+import { PageLegend } from '../components/PageLegend';
 import { CHART_COLORS, TrendChart, type TrendPoint } from '../components/charts/TrendChart';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
@@ -118,6 +119,8 @@ export function SimulationPage() {
     <div className="space-y-4 rise-list">
       {/* Hero band: the one decorative element on this page */}
       <PageHeader title={d.simulation.title} subtitle={d.simulation.subtitle} right={wells.length > 1 ? <WellSwitch /> : undefined} />
+
+      <PageLegend page="simulation" />
 
       {/* Tabs */}
       <div role="tablist" aria-label={d.simulation.title} className="flex gap-1.5">

@@ -144,3 +144,41 @@ describe('stats utilities', () => {
     expect(pearson([1, 2, 3], [1, 2, 3])).toBeCloseTo(1, 6);
   });
 });
+
+describe('Arps family (exponential / hyperbolic / harmonic)', () => {
+  it('fits all three families; harmonic recovers its synthetic parameters', async () => {
+    const { fitArpsFamily } = await import('./arps');
+    const qi = 500;
+    const di = 0.004;
+    const ts = Array.from({ length: 200 }, (_, i) => i);
+    const qsHarm = ts.map((t) => qi / (1 + di * t)); // harmonic b = 1
+    const fam = fitArpsFamily(ts, qsHarm);
+    expect(fam.exponential.ok).toBe(true);
+    expect(fam.harmonic.ok).toBe(true);
+    if (fam.harmonic.ok && fam.exponential.ok) {
+      expect(fam.harmonic.model.qi).toBeGreaterThan(480);
+      expect(fam.harmonic.model.qi).toBeLessThan(520);
+      expect(fam.harmonic.model.di).toBeGreaterThan(0.002);
+      expect(fam.harmonic.model.di).toBeLessThan(0.006);
+      expect(fam.harmonic.model.b).toBe(1);
+      // Harmonic should beat exponential on harmonic data.
+      expect(fam.harmonic.r2).toBeGreaterThanOrEqual(fam.exponential.r2);
+    }
+  });
+
+  it('recovers hyperbolic data with the hyperbolic family fit', async () => {
+    const { fitArpsFamily } = await import('./arps');
+    const qi = 500;
+    const di = 0.004;
+    const b = 0.5;
+    const ts = Array.from({ length: 365 }, (_, i) => i);
+    const qs = ts.map((t) => qi * (1 + b * di * t) ** (-1 / b));
+    const fam = fitArpsFamily(ts, qs);
+    expect(fam.hyperbolic.ok).toBe(true);
+    if (fam.hyperbolic.ok) {
+      expect(fam.hyperbolic.model.b).toBeGreaterThan(0.4);
+      expect(fam.hyperbolic.model.b).toBeLessThan(0.6);
+      expect(fam.hyperbolic.r2).toBeGreaterThan(0.99);
+    }
+  });
+});

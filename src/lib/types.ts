@@ -1,6 +1,9 @@
 // Domain types for JWells Surveillance. Field names mirror supabase_schema.sql.
 
-export type LiftType = 'esp' | 'srp' | 'nf'; // nf = natural flow (no pump)
+// Lift methods in use per domain owner (Dec 2026): ESP, SSP (subsurface /
+// sucker-rod pump, the site's own label), and Natural Flow. There is no "SRP"
+// in this field's vocabulary.
+export type LiftType = 'esp' | 'ssp' | 'nf';
 // What powers the well site (ESP motor, instruments): diesel genset, gas
 // engine, or the PLN grid.
 export type PowerSource = 'diesel' | 'gas' | 'pln';
@@ -37,6 +40,17 @@ export interface Well {
 
 export type GaugeParam = 'thp' | 'cp' | 'pip' | 'pdp' | 'flowline';
 
+// A pressure reading taken at a specific time during the day. Wells often
+// change pressure several times a day; the daily record stores the average.
+export interface GaugeReading {
+  time: string; // HH:MM
+  value: number; // Psi
+}
+
+export type PressureReadings = Partial<
+  Record<'thp' | 'cp' | 'pip' | 'pdp' | 'flowline', GaugeReading[]>
+>;
+
 export interface DailyRecord {
   id?: string;
   well_id: string;
@@ -61,9 +75,11 @@ export interface DailyRecord {
   op_mode: OperationMode;
   sfl_m: number | null;
   wfl_m: number | null;
+  pressure_readings?: PressureReadings;
   user_email?: string;
   username?: string;
   created_at?: string;
+  updated_at?: string;
 }
 
 export interface StockKbe {

@@ -48,6 +48,10 @@ interface AppContextValue {
   setSelectedWellId: (id: string) => void;
   selectedWell: Well | null;
   wells: Well[];
+  // Wells checked in the scope dropdown: they feed the multi-well charts and
+  // the periodic report; the active well drives the single-well detail pages.
+  checkedWellIds: string[];
+  toggleCheckedWell: (id: string) => void;
   models: Record<string, WellModels>;
   retraining: boolean;
   alertsFor: (wellId: string) => WellAlert[];
@@ -80,6 +84,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [selectedWellId, setSelectedWellId] = useState<string | null>(null);
+  const [checkedWellIds, setCheckedWellIds] = useState<string[]>([]);
   const [models, setModels] = useState<Record<string, WellModels>>({});
   const [retraining, setRetraining] = useState(false);
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
@@ -126,6 +131,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       if (!selectedWellId && snap.wells.length > 0) {
         setSelectedWellId(snap.wells[0].id);
       }
+      // Scope defaults to every well; drop wells that no longer exist.
+      setCheckedWellIds((prev) => {
+        const ids = snap.wells.map((w) => w.id);
+        const kept = prev.filter((id) => ids.includes(id));
+        return kept.length > 0 ? kept : ids;
+      });
       scheduleRetrain(snap.daily);
       flushOutbox()
         .then((sent) => {
@@ -172,10 +183,20 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const wells = useMemo(() => snapshot?.wells ?? [], [snapshot]);
-  const selectedWell = useMemo(
-    () => wells.find((w) => w.id === selectedWellId) ?? wells[0] ?? null,
-    [wells, selectedWellId],
-  );
+  const toggleCheckedWell = useCallback((id: string) => {
+    setCheckedWellIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }, []);
+
+  // The active well always lives inside the checked scope: unchecking the
+  // active well hands "active" to another checked well; an empty scope means
+  // no active well anywhere (user rule: centang = aktif).
+  const selectedWell = useMemo(() => {
+    const inScope = wells.filter((w) => checkedWellIds.includes(w.id));
+    if (inScope.length === 0) return null;
+    return inScope.find((w) => w.id === selectedWellId) ?? inScope[0] ?? null;
+  }, [wells, checkedWellIds, selectedWellId]);
 
   const alertsFor = useCallback(
     (wellId: string): WellAlert[] => {
@@ -279,6 +300,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             : prev,
         );
         setSelectedWellId(well.id);
+        setCheckedWellIds((prev) => (prev.includes(well.id) ? prev : [...prev, well.id]));
         pushToast({ kind: 'success', message: 'wellSaved' });
         return true;
       } catch {
@@ -306,6 +328,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setSelectedWellId,
       selectedWell,
       wells,
+      checkedWellIds,
+      toggleCheckedWell,
       models,
       retraining,
       alertsFor,
@@ -321,9 +345,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       exportJson,
     }),
     [
-      snapshot, loading, loadError, refresh, selectedWellId, selectedWell, wells, models,
-      retraining, alertsFor, saveDaily, saveWell, online, queuedCount, toasts, pushToast,
-      dismissToast, autoDownloadBackup, setAutoDownloadBackup, exportJson,
+      snapshot, loading, loadError, refresh, selectedWellId, selectedWell, wells, checkedWellIds,
+      toggleCheckedWell, models, retraining, alertsFor, saveDaily, saveWell, online, queuedCount,
+      toasts, pushToast, dismissToast, autoDownloadBackup, setAutoDownloadBackup, exportJson,
     ],
   );
 

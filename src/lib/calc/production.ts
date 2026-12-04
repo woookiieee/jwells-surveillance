@@ -1,7 +1,7 @@
 // Production formulas. Field-unit standards: BOPD, BWPD, BFPD, WC %, Psi.
 // Compute at full precision, round only when displaying.
 
-import type { DepthClass, PressureClass, StockKbe, StockMos } from '../types';
+import type { DailyRecord, DepthClass, PressureClass, StockKbe, StockMos } from '../types';
 
 export const grossFluid = (bopd: number, bwpd: number): number => bopd + bwpd;
 
@@ -27,6 +27,41 @@ export const hydrostaticPsi = (
   const sub = submergenceM(pumpDepthM, wflM);
   return sub !== null ? Math.max(0, sub * gradientPsiPerM) : null;
 };
+
+export interface PipDisplay {
+  value: number | null;
+  estimated: boolean;
+}
+
+// PIP shown in the UI: the measured average when the report carries one,
+// otherwise the sonolog hydrostatic estimate (submergence x gradient), marked
+// as an estimate. Never falls back to THP: mirroring THP is what made PIP
+// read as 0 on shut-in days even though the paper report carried a real PIP.
+export const pipDisplayPsi = (
+  pipAvgPsi: number | null,
+  pumpDepthM: number,
+  wflM: number | null,
+  gradientPsiPerM: number,
+): PipDisplay => {
+  if (pipAvgPsi !== null) return { value: pipAvgPsi, estimated: false };
+  const est = hydrostaticPsi(pumpDepthM, wflM, gradientPsiPerM);
+  return est !== null && est > 0 ? { value: est, estimated: true } : { value: null, estimated: false };
+};
+
+// Display formatting: sub-10 Psi readings (CAL-01 style) keep 2 decimals.
+export const fmtPsi = (v: number | null | undefined, naLabel = '—'): string =>
+  v === null || v === undefined ? naLabel : v.toFixed(v < 10 ? 2 : 0);
+
+// Last measured PIP in the history (rows ascending by date). PIP is only
+// recorded on days with SSP monitoring, so dashboards show this "last known"
+// value (with its date) instead of a confusing empty cell.
+export function lastKnownPip(rows: DailyRecord[]): { value: number; date: string } | null {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (r.pip_avg_psi !== null && r.pip_avg_psi > 0) return { value: r.pip_avg_psi, date: r.date };
+  }
+  return null;
+}
 
 // Mass balance: closing stock is never typed by the operator.
 export const closingStockKbe = (

@@ -35,10 +35,12 @@ export const seedWells: Well[] = [
     latitude: -7.1686,
     longitude: 111.5853,
     depth_m: 650,
-    lift_type: 'nf',
-    pump_depth_m: 580,
+    // SSP (ESP) installed at CAL-01 on 16 Juli 2026 per the monitoring
+    // workbooks (intake at 457.93 m); before that the well flowed naturally.
+    lift_type: 'ssp',
+    pump_depth_m: 457.93,
     fluid_gradient_psi_per_m: DEFAULT_FLUID_GRADIENT,
-    equipment: ['tubing', 'wellhead', 'gauge', 'flowmeter', 'sonolog'],
+    equipment: ['tubing', 'wellhead', 'gauge', 'vsd', 'flowmeter', 'sonolog'],
     gauge_classes: { thp: 'low', cp: 'low', pip: 'low', pdp: 'low', flowline: 'low' },
   }),
 ];
@@ -72,7 +74,7 @@ export const SLIDER_MAX: Record<GaugeParam, number> = {
   flowline: 1000,
 };
 
-export const LIFT_TYPES: LiftType[] = ['esp', 'srp', 'nf'];
+export const LIFT_TYPES: LiftType[] = ['esp', 'ssp', 'nf'];
 
 export const EQUIPMENT_KEYS: EquipmentKey[] = [
   'tubing',
