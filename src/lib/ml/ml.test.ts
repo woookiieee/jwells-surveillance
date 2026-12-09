@@ -182,3 +182,38 @@ describe('Arps family (exponential / hyperbolic / harmonic)', () => {
     }
   });
 });
+
+describe('Arps cumulative & economic-limit time', () => {
+  it('matches the analytic exponential integral', async () => {
+    const { arpsCumulative } = await import('./arps');
+    const m = { kind: 'exponential' as const, qi: 500, di: 0.01, b: 0, r2: 1, n: 10 };
+    const np = arpsCumulative(m, 0, 10);
+    const analytic = (500 / 0.01) * (1 - Math.exp(-0.1));
+    expect(np).toBeCloseTo(analytic, 1);
+    // numeric cross-check (midpoint rule, exact step count)
+    let num = 0;
+    const n = 2000;
+    for (let i = 0; i < n; i++) num += 500 * Math.exp(-0.01 * ((i + 0.5) * (10 / n))) * (10 / n);
+    expect(Math.abs(np - num) / analytic).toBeLessThan(0.0001);
+  });
+
+  it('matches numeric integration for harmonic and hyperbolic', async () => {
+    const { arpsCumulative, arpsRate } = await import('./arps');
+    for (const b of [1, 0.5]) {
+      const m = { kind: (b === 1 ? 'harmonic' : 'hyperbolic') as 'harmonic' | 'hyperbolic', qi: 300, di: 0.002, b, r2: 1, n: 50 };
+      const np = arpsCumulative(m, 20, 120);
+      let num = 0;
+      const n = 4000;
+      const h = 100 / n;
+      for (let i = 0; i < n; i++) num += arpsRate(m, 20 + (i + 0.5) * h) * h;
+      expect(Math.abs(np - num) / np).toBeLessThan(0.001);
+    }
+  });
+
+  it('computes the day the rate reaches the economic limit', async () => {
+    const { arpsTimeToRate, arpsRate } = await import('./arps');
+    const m = { kind: 'exponential' as const, qi: 500, di: 0.01, b: 0, r2: 1, n: 10 };
+    const t = arpsTimeToRate(m, 5);
+    expect(arpsRate(m, t)).toBeCloseTo(5, 3);
+  });
+});

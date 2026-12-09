@@ -16,6 +16,7 @@ export interface WellModels {
   wellId: string;
   arps: ModelResult<ArpsFit>; // auto (BIC) pick, used for dashboard previews
   arpsStartT: number; // last day index of the fitted window (projection offset)
+  arpsWindow: { start: string; end: string }; // real dates of the fitted window
   // All three Arps families fitted explicitly; the engineer picks the line.
   arpsFits: {
     exponential: ModelResult<ArpsFit>;
@@ -70,6 +71,7 @@ export function trainWell(
       wellId,
       arps: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
       arpsStartT: 0,
+      arpsWindow: { start: sorted[0]?.date ?? '', end: sorted.at(-1)?.date ?? '' },
       arpsFits: {
         exponential: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
         hyperbolic: { ok: false, reason: 'INSUFFICIENT_DATA', n: 0 },
@@ -93,6 +95,7 @@ export function trainWell(
   const arps = fitArpsDecline(ts, qs);
   const arpsStartT = ts.length > 0 ? ts[ts.length - 1] : 0;
   const arpsFits = fitArpsFamily(ts, qs);
+  const arpsWindow = { start: window[0]?.date ?? '', end: window.at(-1)?.date ?? '' };
 
   // --- Weighted regression with recency weights w = 0.99^(age in days) ---
   const lastDate = sorted[sorted.length - 1].date;
@@ -107,6 +110,7 @@ export function trainWell(
     wellId,
     arps,
     arpsStartT,
+    arpsWindow,
     arpsFits,
     regression,
     correlations: {

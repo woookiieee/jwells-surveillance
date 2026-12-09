@@ -142,3 +142,27 @@ export const forecastArps = (
   startT = 0,
 ): { t: number; q: number }[] =>
   Array.from({ length: daysAhead + 1 }, (_, t) => ({ t, q: arpsRate(m, startT + t) }));
+
+// Analytic cumulative production (bbl) between two day offsets from the fit
+// start: Np = integral of q(t) dt.
+//   exponential: qi/di (e^-di t1 - e^-di t2)
+//   harmonic:    qi/di ln((1+di t2)/(1+di t1))
+//   hyperbolic:  qi/(di(b-1)) [(1+b di t2)^(1-1/b) - (1+b di t1)^(1-1/b)]
+export function arpsCumulative(m: ArpsFit, t1: number, t2: number): number {
+  if (t2 <= t1) return 0;
+  if (m.b === 0) return (m.qi / m.di) * (Math.exp(-m.di * t1) - Math.exp(-m.di * t2));
+  if (Math.abs(m.b - 1) < 1e-9) {
+    return (m.qi / m.di) * Math.log((1 + m.di * t2) / (1 + m.di * t1));
+  }
+  const f = (t: number) => Math.pow(1 + m.b * m.di * t, 1 - 1 / m.b);
+  return (m.qi / (m.di * (m.b - 1))) * (f(t2) - f(t1));
+}
+
+// Day offset (from fit start) where the rate reaches an economic limit.
+// Returns Infinity for declines that never reach the limit.
+export function arpsTimeToRate(m: ArpsFit, qLimit: number): number {
+  if (qLimit <= 0 || m.di <= 0 || m.qi <= qLimit) return Infinity;
+  if (m.b === 0) return Math.log(m.qi / qLimit) / m.di;
+  if (Math.abs(m.b - 1) < 1e-9) return (m.qi / qLimit - 1) / m.di;
+  return (Math.pow(m.qi / qLimit, m.b) - 1) / (m.b * m.di);
+}
