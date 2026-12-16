@@ -16,6 +16,16 @@ import { WellSwitch } from '../components/WellSwitch';
 import { PageLegend } from '../components/PageLegend';
 import { PeriodicReport } from '../components/PeriodicReport';
 import { CHART_COLORS, TrendChart, type TrendPoint } from '../components/charts/TrendChart';
+import {
+  CartesianGrid,
+  Legend as RLegend,
+  Line as RLine,
+  LineChart as RLineChart,
+  ResponsiveContainer,
+  Tooltip as RTooltip,
+  XAxis as RXAxis,
+  YAxis as RYAxis,
+} from 'recharts';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useAppData } from '../lib/AppDataContext';
 import { useI18n, t } from '../lib/i18n';
@@ -106,8 +116,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
     ? (scopeRows.find((r) => r.date === latestDate)?.hour ?? '')
     : '';
 
-  // Split trends: oil and water get their own charts, one line per scoped well.
-  const { oilPoints, waterPoints } = useMemo(() => {
+  // Combined oil+water trend (user feedback): one chart, oil on the left
+  // axis, water plotted on a right axis with a x10 multiplier so both are
+  // readable. One solid line (oil) + one dashed line (water x10) per well.
+  const { oilWaterPoints, oilSeries, waterSeries } = useMemo(() => {
     const ids = new Set(scopeWells.map((w) => w.id));
     const dates = new Set<string>();
     const byKey = new Map<string, DailyRecord>();
@@ -117,28 +129,31 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
       byKey.set(`${r.date}|${r.well_id}`, r);
     });
     const sortedDates = Array.from(dates).sort();
-    const build = (pick: (r: DailyRecord) => number): TrendPoint[] =>
-      sortedDates.map((date) => ({
-        date,
-        values: Object.fromEntries(
-          scopeWells.map((w) => {
-            const row = byKey.get(`${date}|${w.id}`);
-            return [w.id, row ? pick(row) : null];
-          }),
-        ),
-      }));
-    return { oilPoints: build((r) => r.bopd), waterPoints: build((r) => r.bwpd) };
+    // FLAT keys: recharts reads dataKey from the top-level point object.
+    const points = sortedDates.map((date) => ({
+      date,
+      ...Object.fromEntries(
+        scopeWells.flatMap((w) => {
+          const row = byKey.get(`${date}|${w.id}`);
+          return [
+            [`oil-${w.id}`, row ? row.bopd : null],
+            [`water-${w.id}`, row ? Math.round(row.bwpd * 10 * 100) / 100 : null],
+          ];
+        }),
+      ),
+    }));
+    const oilSeries = scopeWells.map((w, i) => ({
+      key: `oil-${w.id}`,
+      label: `${w.id} minyak`,
+      color: WELL_COLORS[i % WELL_COLORS.length],
+    }));
+    const waterSeries = scopeWells.map((w, i) => ({
+      key: `water-${w.id}`,
+      label: `${w.id} air x10`,
+      color: WELL_COLORS[i % WELL_COLORS.length],
+    }));
+    return { oilWaterPoints: points, oilSeries, waterSeries };
   }, [snapshot, scopeWells]);
-
-  const scopeSeries = useMemo(
-    () =>
-      scopeWells.map((w, i) => ({
-        key: w.id,
-        label: w.id,
-        color: WELL_COLORS[i % WELL_COLORS.length],
-      })),
-    [scopeWells],
-  );
 
   const pressurePoints = useMemo<TrendPoint[]>(
     () =>
@@ -343,22 +358,53 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
             ))}
           </div>
 
-          {/* Trends: oil and water split (user feedback), one line per scoped well */}
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <section className="panel p-4" aria-label={d.dashboard.chartOilTrend}>
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
-                <h2 className="text-sm font-bold">{d.dashboard.chartOilTrend}</h2>
-                <span className="text-[11px] text-slate-400">
-                  {t(d.dashboard.scopeNote, { wells: scopeWells.map((w) => w.id).join(', ') || '—' })}
-                </span>
-              </div>
-              <TrendChart points={oilPoints} series={scopeSeries} height={220} />
-            </section>
-            <section className="panel p-4" aria-label={d.dashboard.chartWaterTrend}>
-              <h2 className="mb-2 text-sm font-bold">{d.dashboard.chartWaterTrend}</h2>
-              <TrendChart points={waterPoints} series={scopeSeries} height={220} />
-            </section>
-          </div>
+          {/* Trends: oil + water in ONE chart (user feedback); water uses the
+              right axis with a x10 multiplier so both scales stay readable */}
+          <section className="panel p-4" aria-label={d.dashboard.chartOilWater}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+              <h2 className="text-sm font-bold">{d.dashboard.chartOilWater}</h2>
+              <span className="text-[11px] text-slate-400">
+                {t(d.dashboard.scopeNote, { wells: scopeWells.map((w) => w.id).join(', ') || '—' })} · {d.dashboard.chartAxisNote}
+              </span>
+            </div>
+            <ResponsiveContainer width="100%" height={280}>
+              <RLineChart data={oilWaterPoints} margin={{ top: 8, right: 12, bottom: 4, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={document.documentElement.classList.contains('dark') ? '#1e293b' : '#e2e8f0'} />
+                <RXAxis dataKey="date" tick={{ fontSize: 11, fill: '#94a3b8' }} minTickGap={28} />
+                <RYAxis yAxisId="oil" tick={{ fontSize: 11, fill: '#94a3b8' }} width={44} label={{ value: d.dashboard.axisOilLabel, angle: -90, position: 'insideLeft', fontSize: 11, fill: '#94a3b8' }} />
+                <RYAxis yAxisId="water" orientation="right" tick={{ fontSize: 11, fill: '#94a3b8' }} width={56} label={{ value: d.dashboard.axisWaterLabel, angle: 90, position: 'insideRight', fontSize: 11, fill: '#94a3b8' }} />
+                <RTooltip contentStyle={{ background: document.documentElement.classList.contains('dark') ? '#142033' : '#ffffff', border: '1px solid #94a3b8', borderRadius: 8, fontSize: 12 }} />
+                <RLegend wrapperStyle={{ fontSize: 11 }} />
+                {oilSeries.map((sr) => (
+                  <RLine
+                    key={sr.key}
+                    yAxisId="oil"
+                    dataKey={sr.key}
+                    name={sr.label}
+                    stroke={sr.color}
+                    strokeWidth={2}
+                    dot={false}
+                    connectNulls
+                    isAnimationActive={false}
+                  />
+                ))}
+                {waterSeries.map((sr) => (
+                  <RLine
+                    key={sr.key}
+                    yAxisId="water"
+                    dataKey={sr.key}
+                    name={sr.label}
+                    stroke={sr.color}
+                    strokeWidth={1.5}
+                    strokeDasharray="5 4"
+                    dot={false}
+                    connectNulls
+                    isAnimationActive={false}
+                  />
+                ))}
+              </RLineChart>
+            </ResponsiveContainer>
+          </section>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <section className="panel p-4" aria-label={d.dashboard.chartPressure}>
