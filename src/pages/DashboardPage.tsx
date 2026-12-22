@@ -142,6 +142,9 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
         }),
       ),
     }));
+    // Distinct color per LINE (user feedback: 4 lines = 4 colors): oil takes
+    // the first palette block, water the next block, so oil/water pairs no
+    // longer share a color and every line is distinguishable at a glance.
     const oilSeries = scopeWells.map((w, i) => ({
       key: `oil-${w.id}`,
       label: `${w.id} minyak`,
@@ -150,7 +153,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: string) => vo
     const waterSeries = scopeWells.map((w, i) => ({
       key: `water-${w.id}`,
       label: `${w.id} air x10`,
-      color: WELL_COLORS[i % WELL_COLORS.length],
+      color: WELL_COLORS[(i + scopeWells.length) % WELL_COLORS.length],
     }));
     return { oilWaterPoints: points, oilSeries, waterSeries };
   }, [snapshot, scopeWells]);
